@@ -4,7 +4,8 @@
   "use strict";
   var KEY = "analyst.theme.v1";
   var root = document.documentElement;
-  var VALID = ["system", "light", "dark"];
+  var VALID = ["system", "light", "dark", "blue"];
+  var BAR = { light: "#eef2f8", dark: "#0f1012", blue: "#0b1424" };
 
   function read() {
     try { var v = localStorage.getItem(KEY); return VALID.indexOf(v) >= 0 ? v : "system"; } catch (e) { return "system"; }
@@ -13,6 +14,8 @@
     if (mode === "system") root.removeAttribute("data-theme");
     else root.setAttribute("data-theme", mode);
     root.setAttribute("data-theme-mode", mode);
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", BAR[effective()] || BAR.light);
   }
   function effective() {
     var m = root.getAttribute("data-theme-mode") || "system";
@@ -36,7 +39,7 @@
   // «Системна» тема змінюється разом з ОС
   if (window.matchMedia) {
     var mq = matchMedia("(prefers-color-scheme: dark)");
-    var onChange = function () { if (window.AppTheme.mode() === "system") document.dispatchEvent(new CustomEvent("themechange")); };
+    var onChange = function () { if (window.AppTheme.mode() === "system") apply("system"); if (window.AppTheme.mode() === "system") document.dispatchEvent(new CustomEvent("themechange")); };
     if (mq.addEventListener) mq.addEventListener("change", onChange); else if (mq.addListener) mq.addListener(onChange);
   }
 })();

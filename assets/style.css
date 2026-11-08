@@ -1,5 +1,5 @@
 /* Стиль «Термінал»: щільні панелі, один акцентний колір, шрифт Inter (лежить у /static/fonts,
-   працює без інтернету). Теми: світла, темна, системна (за налаштуванням ОС).
+   працює без інтернету). Теми: світла, темна (нейтральна), синя, системна (за налаштуванням ОС).
    Кольори графіка беруться з цих самих змінних (chart.js читає їх при кожному малюванні). */
 
 @font-face { font-family: "Inter UI"; font-weight: 400; font-style: normal; font-display: swap; src: url("fonts/inter-400.woff") format("woff"); }
@@ -21,8 +21,21 @@
   --focus: #1d63e0; --now: #0f1b2e;
   --shadow: 0 1px 2px rgba(15, 27, 46, .06);
 }
-/* Темна тема: або вибрана вручну, або «системна» при темній ОС */
+/* Темна тема: нейтральна, у стандартних сірих кольорах сучасних застосунків. Вибрана вручну або «системна» при темній ОС */
 :root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f1012; --panel: #18191c; --raised: #212327; --line: #2d2f34; --line-soft: #232529;
+  --text: #ececef; --muted: #a3a7af; --faint: #8e929b;
+  --accent: #5b9dff; --accent-ink: #08132a;
+  --bull: #3ccf91; --bear: #ff6b6b; --amber: #f2b84b; --blue: #5b9dff; --choch: #d58bff;
+  --ob-bull: #6ea8ff; --ob-bear: #b88bff;
+  --ink: #ececef; --ink-2: #a3a7af; --rule: #2d2f34; --grid: #212327; --surface: #141518; --badge-fg: #0f1012;
+  --sess-asia: #1c1d20; --sess-london: #212327; --sess-ny: #27292e;
+  --focus: #5b9dff; --now: #ffffff;
+  --shadow: none;
+}
+/* Синя тема: окремий режим у синіх відтінках (колишня «темна») */
+:root[data-theme="blue"] {
   color-scheme: dark;
   --bg: #0b1424; --panel: #111d33; --raised: #182742; --line: #223350; --line-soft: #1a2a45;
   --text: #e6edf8; --muted: #8fa2c0; --faint: #7d91b1;
@@ -35,16 +48,16 @@
   --shadow: none;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]):not([data-theme="dark"]) {
+  :root:not([data-theme="light"]):not([data-theme="dark"]):not([data-theme="blue"]) {
     color-scheme: dark;
-    --bg: #0b1424; --panel: #111d33; --raised: #182742; --line: #223350; --line-soft: #1a2a45;
-    --text: #e6edf8; --muted: #8fa2c0; --faint: #7d91b1;
-    --accent: #5aa9ff; --accent-ink: #06182e;
-    --bull: #2dd4a4; --bear: #ff6b81; --amber: #f5b84b; --blue: #5aa9ff; --choch: #d58bff;
+    --bg: #0f1012; --panel: #18191c; --raised: #212327; --line: #2d2f34; --line-soft: #232529;
+    --text: #ececef; --muted: #a3a7af; --faint: #8e929b;
+    --accent: #5b9dff; --accent-ink: #08132a;
+    --bull: #3ccf91; --bear: #ff6b6b; --amber: #f2b84b; --blue: #5b9dff; --choch: #d58bff;
     --ob-bull: #6ea8ff; --ob-bear: #b88bff;
-    --ink: #e6edf8; --ink-2: #8fa2c0; --rule: #223350; --grid: #182742; --surface: #0e192d; --badge-fg: #08111f;
-    --sess-asia: #14233d; --sess-london: #17304d; --sess-ny: #1a3a57;
-    --focus: #5aa9ff; --now: #ffffff;
+    --ink: #ececef; --ink-2: #a3a7af; --rule: #2d2f34; --grid: #212327; --surface: #141518; --badge-fg: #0f1012;
+    --sess-asia: #1c1d20; --sess-london: #212327; --sess-ny: #27292e;
+    --focus: #5b9dff; --now: #ffffff;
     --shadow: none;
   }
 }

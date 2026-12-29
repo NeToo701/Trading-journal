@@ -299,6 +299,8 @@
   start().then(async () => {
     JR.account.paintButton();
     JR.account.startSync();
-    try { if (window.JL.cloud.configured()) await window.JL.cloud.init(); } catch (e) { JR.account.paintButton(); }
+    try {
+      if (window.JL.cloud.configured()) { await window.JL.cloud.ready(); JR.account.paintButton(); JR.account.maybeGate(); }
+    } catch (e) { JR.account.paintButton(); }
   });
 })();

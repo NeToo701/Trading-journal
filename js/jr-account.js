@@ -1,4 +1,4 @@
-/* «Дані й хмара»: вхід в акаунт для синхронізації між пристроями, резервні копії, налаштування Firebase, очищення пристрою.
+/* «Акаунт і дані»: вхід і реєстрація (пошта й пароль) для синхронізації між пристроями, резервні копії, налаштування Firebase, очищення пристрою.
    Журнал повністю працює й без акаунта: тут лише те, що додає хмару та безпеку даних. Увесь текст вставляється через textContent. */
 (function () {
   "use strict";
@@ -6,7 +6,8 @@
   const { el } = JR;
   const A = (JR.account = {});
   const LAST_BACKUP = "lastBackup";
-  let dlg = null, body = null, mode = "login", busyMsg = "", notice = null;
+  const GATE_KEY = "journal.gate.v1";        // вікно входу при першому відкритті вже показували
+  let dlg = null, body = null, mode = "login", notice = null, typedEmail = "", gate = false;
 
   const cloud = () => JL.cloud;
   const hhmm = (ts) => { const d = new Date(ts); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
@@ -16,7 +17,7 @@
   A.statusText = function () {
     const c = cloud(), s = JL.sync.status();
     if (!c || !c.configured()) return "";
-    if (!c.user()) return "Хмару не підключено";
+    if (!c.user()) return c.known && !c.known() ? "" : "Ти не ввійшов: журнал лише на цьому пристрої";
     if (s.state === "syncing") return "Синхронізую…";
     if (s.state === "offline") return "Немає інтернету: зміни чекають";
     if (s.state === "error") return "Помилка синхронізації";
@@ -32,10 +33,10 @@
     if (u) {
       btn.append(el("span", { class: "acc-avatar", "aria-hidden": "true", text: (u.email || "?").charAt(0).toUpperCase() }), el("span", { class: "acc-name", text: u.email }));
       btn.title = A.statusText();
-      btn.setAttribute("aria-label", `Дані й хмара: ${u.email}. ${A.statusText()}`);
+      btn.setAttribute("aria-label", `Акаунт і дані: ${u.email}. ${A.statusText()}`);
     } else {
-      btn.append(el("span", { class: "acc-name", text: "Дані й хмара" }));
-      btn.title = "Резервні копії та синхронізація між пристроями"; btn.setAttribute("aria-label", "Дані й хмара");
+      btn.append(el("span", { class: "acc-name", text: c && c.configured() && c.known && !c.known() ? "Акаунт" : "Увійти" }));
+      btn.title = "Вхід, реєстрація та резервні копії"; btn.setAttribute("aria-label", "Увійти: вхід, реєстрація та резервні копії");
     }
     const line = document.getElementById("jr-sync-line");
     if (line) line.textContent = A.statusText();
@@ -49,11 +50,25 @@
     dlg.addEventListener("click", (ev) => { if (ev.target === dlg) dlg.close(); });
   }
   A.open = function () {
-    ensure(); notice = null; busyMsg = "";
+    ensure(); notice = null;
     if (!dlg.open) dlg.showModal();
     paint();
+    const first = body.querySelector("[data-autofocus]");
+    // на телефоні не викликаємо клавіатуру одразу при відкритті
+    if (first && !(window.matchMedia && window.matchMedia("(pointer: coarse)").matches)) first.focus(); else dlg.focus();
   };
-  const repaintIfOpen = () => { if (dlg && dlg.open) paint(); };
+  const skipGate = () => { gate = false; try { localStorage.setItem(GATE_KEY, "1"); } catch (e) { /* ок */ } };
+  /** Перше відкриття на пристрої, де вхід можливий, але ще не виконаний: одразу показуємо форму входу (її можна закрити). */
+  A.maybeGate = function () {
+    const c = cloud();
+    let seen = false;
+    try { seen = localStorage.getItem(GATE_KEY) === "1"; } catch (e) { /* ок */ }
+    if (seen || !c.configured() || c.user() || document.querySelector("dialog[open]")) return;
+    gate = true; A.open();
+    dlg.addEventListener("close", skipGate, { once: true });
+  };
+  /** Перемальовуємо відкрите вікно, але не форму входу, у якій саме друкують пошту й пароль. */
+  const repaintIfOpen = () => { if (dlg && dlg.open && (cloud().user() || !document.getElementById("acc-form"))) paint(); };
 
   function field(id, label, attrs, hint) {
     return el("div", { class: "acc-field" }, el("label", { for: id, text: label }), el("input", { id, ...attrs }), hint ? el("small", { text: hint }) : null);
@@ -69,12 +84,13 @@
     const c = cloud();
     const sections = [];
     if (notice) sections.push(el("p", { class: "acc-ok", role: "status", text: notice }));
-    sections.push(cloudSection(c), backupSection(), deviceSection());
+    sections.push(cloudSection(c));
+    if (!gate) sections.push(backupSection(), deviceSection());
     body.replaceChildren(...sections);
-    document.getElementById("acc-title").textContent = "Дані й хмара";
+    document.getElementById("acc-title").textContent = gate ? "Вхід у журнал" : "Акаунт і дані";
   }
 
-  // ---- хмара
+  // ---- акаунт
   function cloudSection(c) {
     if (!c.configured()) return configSection(true);
     const u = c.user();
@@ -82,35 +98,62 @@
     return signInForm(c);
   }
 
+  /** Вхід і реєстрація: дві вкладки, лише пошта й пароль. */
   function signInForm(c) {
-    const email = field("acc-email", "Пошта", { type: "email", autocomplete: "email", required: "", maxlength: "120", "data-autofocus": "1" });
-    const pass = field("acc-pass", mode === "signup" ? "Пароль (щонайменше 6 символів)" : "Пароль", { type: "password", autocomplete: mode === "signup" ? "new-password" : "current-password", required: "", maxlength: "200" });
+    const signup = mode === "signup";
+    const pwAttrs = { type: "password", autocomplete: signup ? "new-password" : "current-password", required: "", maxlength: "200" };
+    const email = field("acc-email", "Пошта", { type: "email", autocomplete: "email", inputmode: "email", autocapitalize: "none", spellcheck: "false", required: "", maxlength: "120", value: typedEmail, "data-autofocus": "1" });
+    const pass = field("acc-pass", signup ? "Пароль (щонайменше 6 символів)" : "Пароль", pwAttrs);
+    const pass2 = signup ? field("acc-pass2", "Пароль ще раз", pwAttrs) : null;
+    const val = (f) => f.querySelector("input").value;
+    email.querySelector("input").addEventListener("input", () => { typedEmail = val(email).trim(); });
+    const show = el("input", { type: "checkbox", id: "acc-show", onchange: () => { for (const f of [pass, pass2]) if (f) f.querySelector("input").type = show.checked ? "text" : "password"; } });
     const err = errBox();
-    const submit = el("button", { type: "submit", class: "acc-primary", text: mode === "signup" ? "Створити акаунт" : "Увійти" });
-    const form = el("form", { class: "acc-form", novalidate: "", onsubmit: (ev) => {
+    const submit = el("button", { type: "submit", class: "acc-primary", id: "acc-submit", text: signup ? "Створити акаунт" : "Увійти" });
+    const tab = (m, id, text) => el("button", { type: "button", role: "tab", id, class: "acc-tab", "aria-selected": String(mode === m), text, onclick: () => { if (mode !== m) { mode = m; notice = null; paint(); document.getElementById(id).focus(); } } });
+    const form = el("form", { class: "acc-form", id: "acc-form", novalidate: "", onsubmit: (ev) => {
       ev.preventDefault();
-      const e = email.querySelector("input").value.trim(), p = pass.querySelector("input").value;
+      const e = val(email).trim(), p = val(pass);
       if (!e || !p) { showErr(err, new Error("Введи пошту й пароль.")); return; }
+      if (signup && p.length < 6) { showErr(err, new Error("Пароль надто короткий: потрібно щонайменше 6 символів.")); return; }
+      if (signup && p !== val(pass2)) { showErr(err, new Error("Паролі не збігаються.")); return; }
       guarded(err, submit, async () => {
-        if (mode === "signup") await c.signUp(e, p); else await c.signIn(e, p);
-        notice = mode === "signup" ? "Акаунт створено. Дані з цього пристрою відправляються в хмару." : "Ти увійшов. Дані синхронізуються.";
-        paint();
+        submit.textContent = signup ? "Створюю акаунт…" : "Входжу…";
+        try {
+          if (signup) await c.signUp(e, p); else await c.signIn(e, p);
+          const wasGate = gate;
+          skipGate();
+          notice = signup ? "Акаунт створено. Дані з цього пристрою відправляються в хмару." : "Ти увійшов. Дані синхронізуються.";
+          mode = "login"; A.paintButton();
+          if (wasGate) { dlg.close(); JR.toast(notice); } else paint();
+        } finally { submit.textContent = signup ? "Створити акаунт" : "Увійти"; }
       });
     } },
-      el("h3", { text: "Хмарна синхронізація" }),
-      el("p", { class: "acc-note", text: "Без акаунта журнал працює й зберігається на цьому пристрої. Акаунт потрібен лише щоб бачити той самий журнал на телефоні й комп'ютері." }),
-      email, pass, err, submit,
-      el("div", { class: "acc-alt" },
-        el("button", { type: "button", class: "acc-link", id: "acc-switch", text: mode === "signup" ? "Уже є акаунт? Увійти" : "Немає акаунта? Створити", onclick: () => { mode = mode === "signup" ? "login" : "signup"; paint(); } }),
-        mode === "signup" ? null : el("button", { type: "button", class: "acc-link", id: "acc-forgot", text: "Забув пароль", onclick: async () => {
-          const e = email.querySelector("input").value.trim();
-          if (!e) { showErr(err, new Error("Спершу введи пошту, на яку надіслати лист.")); return; }
-          try { await c.reset(e); notice = "Лист для скидання пароля надіслано (перевір і «Спам»)."; paint(); } catch (x) { showErr(err, x); }
-        } })));
-    return el("section", { class: "acc-sub", "aria-label": "Хмара" }, form, c.fromFile() && !lsHasConfig() ? null : configLink());
+      email, pass, pass2, el("label", { class: "acc-check" }, show, el("span", { text: "Показати пароль" })), err, submit,
+      signup ? null : el("button", { type: "button", class: "acc-link acc-forgot", id: "acc-forgot", text: "Забув пароль", onclick: async () => {
+        const e = val(email).trim();
+        if (!e) { showErr(err, new Error("Спершу введи пошту, на яку надіслати лист.")); return; }
+        try { await c.reset(e); notice = "Якщо акаунт із такою поштою є, на неї прийде лист для скидання пароля (перевір і «Спам»)."; paint(); } catch (x) { showErr(err, x); }
+      } }));
+    return el("section", { class: "acc-sub acc-login", "aria-label": "Вхід і реєстрація" },
+      el("div", { class: "acc-tabs", role: "tablist", "aria-label": "Вхід або реєстрація" }, tab("login", "acc-tab-login", "Увійти"), tab("signup", "acc-tab-signup", "Створити акаунт")),
+      form,
+      el("p", { class: "acc-note", text: "З акаунтом той самий журнал відкривається на телефоні й комп'ютері. На кожному пристрої входиш один раз. Без акаунта все працює, але зберігається лише на цьому пристрої." }),
+      gate ? el("button", { type: "button", class: "acc-secondary", id: "acc-skip", text: "Продовжити без акаунта", onclick: () => dlg.close() }) : null,
+      c.fromFile() ? null : shareConfig(c));
+  }
+
+  /** Налаштування вставлено лише на цьому пристрої: даємо готовий файл, щоб на інших не вводити. */
+  function shareConfig(c) {
+    const get = el("button", { type: "button", class: "acc-secondary", id: "acc-cfg-file", text: "Завантажити firebase-config.js", onclick: () => {
+      download(new Blob([c.configFile(c.config())], { type: "text/javascript" }), "firebase-config.js");
+    } });
+    return el("section", { class: "acc-setup", id: "acc-share", "aria-label": "Вхід на інших пристроях" },
+      el("h3", { text: "Щоб на інших пристроях була лише пошта й пароль" }),
+      el("p", { class: "acc-note", text: "Зараз налаштування бази є тільки на цьому пристрої. Завантаж файл і поклади його в репозиторій журналу на GitHub поруч з index.html, замість наявного. Це робиться один раз." }),
+      get, el("button", { type: "button", class: "acc-link", id: "acc-cfg-link", text: "Змінити налаштування бази", onclick: () => { paintConfigOnly(); } }));
   }
   const lsHasConfig = () => { try { return !!localStorage.getItem("journal.firebase.v1"); } catch (e) { return false; } };
-  const configLink = () => el("button", { type: "button", class: "acc-link", id: "acc-cfg-link", text: "Налаштування Firebase", onclick: () => { paintConfigOnly(); } });
 
   function signedIn(c, u) {
     const s = JL.sync.status();
@@ -119,7 +162,7 @@
     const syncBtn = el("button", { type: "button", class: "acc-secondary", id: "acc-sync", text: s.state === "syncing" ? "Синхронізую…" : "Синхронізувати зараз", disabled: s.state === "syncing",
       onclick: () => { JL.sync.run(); } });
     const out = el("button", { type: "button", class: "acc-secondary", id: "acc-out", text: "Вийти", onclick: async () => {
-      const ok = await JR.confirm({ title: "Вийти з акаунта?", text: "Дані лишаться на цьому пристрої й у хмарі. Поки ти не ввійдеш знову, зміни в хмару не потрапляють.", ok: "Вийти" });
+      const ok = await JR.confirm({ title: "Вийти з акаунта?", text: "Дані лишаться на цьому пристрої й у хмарі. Поки ти не ввійдеш знову, зміни в хмару не потраплять.", ok: "Вийти" });
       if (!ok) return;
       try { await c.signOut(); notice = "Ти вийшов з акаунта."; paint(); A.paintButton(); } catch (e) { showErr(err, e); }
     } });
@@ -128,31 +171,32 @@
         el("div", null, el("strong", { text: u.email }), el("small", { id: "acc-status", text: A.statusText() }))),
       err,
       el("div", { class: "acc-row" }, syncBtn, out),
-      el("p", { class: "acc-note", text: "Фото в хмару потрапляють стисненими (до 640 КБ), оригінали лишаються на пристрої, де їх додано. Відео зберігаються лише на тому пристрої, де їх додано, і в резервній копії." }));
+      el("p", { class: "acc-note", text: "Фото в хмару потрапляють стисненими (до 640 КБ), оригінали лишаються на пристрої, де їх додано. Відео зберігаються лише на тому пристрої, де їх додано, і в резервній копії." }),
+      c.fromFile() ? null : shareConfig(c));
   }
 
-  // ---- налаштування Firebase
+  // ---- налаштування Firebase (одноразово, лише поки немає файлу firebase-config.js)
   function configSection(first) {
     const c = cloud();
-    const ta = el("textarea", { id: "acc-cfg", rows: "7", spellcheck: "false", placeholder: 'const firebaseConfig = {\n  apiKey: "…",\n  authDomain: "….firebaseapp.com",\n  projectId: "…",\n  appId: "…"\n};', "data-autofocus": "1" });
+    const ta = el("textarea", { id: "acc-cfg", rows: "7", spellcheck: "false", placeholder: 'const firebaseConfig = {\n  apiKey: "…",\n  authDomain: "….firebaseapp.com",\n  projectId: "…",\n  appId: "…"\n};' });
     const err = errBox();
     const save = el("button", { type: "button", class: "acc-primary", id: "acc-cfg-save", text: "Зберегти й підключити" });
     save.addEventListener("click", () => guarded(err, save, async () => {
       c.setConfig(c.parseConfig(ta.value));
-      notice = "Налаштування збережено.";
+      notice = "Базу підключено. Тепер створи акаунт або увійди.";
       await c.init();
       A.startSync();
       paint(); A.paintButton();
     }));
-    return el("section", { class: "acc-sub", "aria-label": "Налаштування Firebase" },
-      el("h3", { text: first ? "Хмарна синхронізація (необов'язково)" : "Налаштування Firebase" }),
+    return el("section", { class: "acc-sub", "aria-label": "Підключення бази" },
+      el("h3", { text: first ? "Вхід ще не ввімкнено" : "Налаштування бази" }),
       el("p", { class: "acc-note", text: first
-        ? "Щоб журнал синхронізувався між пристроями, потрібен безкоштовний проєкт Firebase. Покрокова інструкція є у файлі README.md. Без цього журнал працює локально."
+        ? "Щоб з'явились вхід і реєстрація за поштою, журнал треба один раз з'єднати з безкоштовною базою Firebase. Встав сюди блок firebaseConfig, і застосунок дасть готовий файл для GitHub: після цього на всіх пристроях буде лише пошта й пароль. Кроки є в README.md, розділ 3. Без бази журнал працює на цьому пристрої."
         : "Встав блок firebaseConfig із консолі Firebase (Project settings → Your apps)." }),
-      el("div", { class: "acc-field" }, el("label", { for: "acc-cfg", text: "Налаштування Firebase" }), ta, el("small", { text: "Це не секрет у звичному сенсі: захист даних забезпечують правила Firestore." })),
+      el("div", { class: "acc-field" }, el("label", { for: "acc-cfg", text: "Блок firebaseConfig" }), ta),
       err, save,
       !first && lsHasConfig() ? el("button", { type: "button", class: "acc-link", text: "Прибрати збережені налаштування", onclick: async () => {
-        const ok = await JR.confirm({ title: "Прибрати налаштування Firebase?", text: "Журнал лишиться на пристрої. Щоб знову підключити хмару, налаштування доведеться вставити ще раз.", ok: "Прибрати" });
+        const ok = await JR.confirm({ title: "Прибрати налаштування бази?", text: "Журнал лишиться на пристрої. Щоб знову підключити хмару, налаштування доведеться вставити ще раз.", ok: "Прибрати" });
         if (!ok) return;
         try { await c.signOut(); } catch (e) { /* ок */ }
         c.setConfig(null); notice = "Налаштування прибрано. Онови сторінку."; paint();

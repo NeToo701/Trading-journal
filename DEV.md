@@ -12,7 +12,7 @@
 - `js/jr-core.js`: `JR.api = JL.api` замість `fetch`.
 - `js/jr-entries.js`, `js/jr-review.js`: файли беруться з `m.url` (blob-адреса), а не `/api/journal/media/<id>`.
 - `js/journal.js`: без входу/сайтової навігації, експорт CSV будується в браузері, підказка про резервну копію, оновлення екрана після змін із хмари.
-- `js/jr-account.js` (новий): вікно «Дані й хмара».
+- `js/jr-account.js` (новий): вікно «Акаунт і дані» (вхід, реєстрація, копії).
 - `js/jr-calendar.js` + `lib/jl-news.js` (нові): вкладка «Календар новин», порт `static/calendar.js` і `app/news/*` сайту (див. нижче).
 - `index.html`, `manifest.webmanifest`, `sw.js`: власні, шляхи відносні (працює в підпапці GitHub Pages).
 
@@ -73,7 +73,7 @@
 Курсор у адаптері: `"сек.наносек"`; сторінки в межах одного запуску йдуть через `startAfter(snapshot)`, новий запуск через `where srv >= курсор` (документи з однаковим `srv` не губляться, повтори безпечні, бо застосування документа ідемпотентне).
 Документ Firestore ≤ 1 МБ, тому фото ≤ 640 КБ (base64 ≈ 853 КБ). Без Firebase Storage (він платний). Правила: `firestore.rules`.
 
-Що **не** перевірялося: реальні виклики Firebase (немає доступу до мережі Google при розробці). Перевірено все до межі `adapter()`. Якщо при першому реальному запуску щось не так, дивись текст помилки в «Дані й хмара»: `MSG` у `jl-firebase.js` перекладає коди помилок Firebase.
+Що **не** перевірялося: реальні запити до Firestore на серверах Google. Вхід перевірено справжнім SDK з емулятором (`tests/e2e_auth.py`), решту до межі `adapter()` на імітованій хмарі. Якщо при першому реальному запуску щось не так, дивись текст помилки у вікні «Акаунт і дані»: `MSG` у `jl-firebase.js` перекладає коди помилок Firebase.
 
 ## Календар новин
 
@@ -108,6 +108,9 @@
 - **Інші калькулятори** (`lib/jl-calc-tools.js`): кожен це опис `{id, group, title, hint, intro, fields[], compute(v, ctx), view(res, F, ctx), fromBacktest?, actions?}`. `compute` чиста: повертає `{ok:false, missing, errors}` або `{ok:true, ...числа}`, `view` повертає `{big, tiles, tables, warnings, note}` (F це форматувальники інтерфейсу). Форму й результат будує одна функція `renderGeneric` у `jr-calc.js`, тож новий калькулятор це лише новий опис у масиві `TOOLS` і назва групи в `GROUPS`.
   Поля: `kind` (`num`, `text`, `ccy`, `seg`, `asset`, `hidden`), `def` (значення за замовчуванням), `keep:true` (запам'ятати в localStorage `journal.calc.vals.v1`), `pref` (`deposit`, `leverage`, `acc_ccy`, `rate`: поле читає й пише спільні синхронізовані налаштування, тому депозит чи плече однакові в усіх калькуляторах), `show(v, ctx)` (умова показу), `label` може бути функцією, `heading` (підзаголовок перед полем), `wide`. Ідентифікатори в DOM: поля `#cg-<ключ>`, перемикачі `name="cg-<калькулятор>-<ключ>"`, велике значення `#cc-bigv`, плитки `#cc-t-<id>`, таблиці `#cc-tbl-<id>`, кнопки дій `#cg-act-<id>`, вибір бектесту `#cg-bt`.
   Монте-Карло детермінована за `seed` (mulberry32): приховане поле `seed`, кнопка «Нова симуляція» збільшує його. Ліквідація: лонг `вхід·(1 − 1/плече − додана маржа/номінал)/(1 − mmr)`, шорт `вхід·(1 + 1/плече + …)/(1 + mmr)`.
+- **Вхід і налаштування бази** (`js/jr-account.js`, `lib/jl-firebase.js`): `firebase-config.js` сайту має перевагу над налаштуваннями пристрою (localStorage `journal.firebase.v1`). `JL.cloud.configFile(cfg)` складає готовий файл для репозиторію. `JL.cloud.ready()` чекає, поки Firebase визначить, чи є збережений вхід; після цього `JR.account.maybeGate()` один раз на пристрої показує форму входу (localStorage `journal.gate.v1`). Використовується `initializeAuth` без модуля спливних вікон, бо `getAuth` на телефонах підвантажує скрипт, який забороняє CSP. Читання йде через `getDocsFromServer`: звичайний `getDocs` без зв'язку віддає порожній кеш без помилки.
+- **Збірка архіву оновлення**: `firebase-config.js` виключати завжди (`-x '*/firebase-config.js'`), інакше оновлення затре налаштування користувача. Для тестів `tests/e2e_lib.py` сам створює порожній файл зі зразка.
+- **`tests/e2e_auth.py`**: справжній SDK (`npm i firebase@10.14.1 firebase-tools` у папці `FB_TEST_DIR`) і емулятор Authentication. Без пакетів пропускається.
 - **Winrate**: `JL.winrate(wins, losses, total)` у `lib/jl-util.js` повертає `{rate, base}`; режим береться з localStorage `journal.winrate.be.v1` (`JL.winrateIncludesBE`), у Node його немає, тож діє значення за замовчуванням (без беззбиткових). Статистика журналу й бектестів віддає `win_rate` і `wr_base` (база відсотка), інтерфейс показує `wins/wr_base`. Еталон Python у `parity.test.js` порівнюється в режимі «з беззбитковими».
 - **Теми** (`js/theme.js`, змінні в `assets/style.css`): режими `system`, `light`, `dark` (нейтральна), `blue`; атрибут `data-theme` на `<html>`, збереження в localStorage `analyst.theme.v1`, `meta theme-color` оновлюється під тему. Нова тема це блок `:root[data-theme="..."]` зі змінними, значення в `VALID` і `BAR` у `theme.js` та радіокнопка в `index.html`.
 - Тести: `tests/e2e_review.py` (розбір, редактор, міграція, панель, вставка, перегляд фото, прокрутка таблиці), `tests/review_cfg.test.js`, `tests/backtest.test.js` і `tests/e2e_backtest.py` (бектести: база, API, інтерфейс, телефон, копія, хмара), `tests/calc.test.js` і `tests/e2e_calc.py` (калькулятори: розрахунок лота, активи, налаштування, інтерфейс, телефон, копія, хмара), `tests/calc-tools.test.js` (математика, перевірка полів і показ усіх 18 інших калькуляторів) і `tests/e2e_calc_tools.py` (їхні форми, перемикачі, спільні налаштування, бектест, Монте-Карло, телефон, теми).

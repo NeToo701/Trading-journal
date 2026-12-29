@@ -300,7 +300,7 @@ def t_account_dialog_ui(env):
     mk_journal(A)
     A.click("#acc-btn"); A.wait_for_selector("#acc-dialog[open]")
     txt = A.inner_text("#acc-body")
-    ok("Налаштування Firebase" in txt or "Хмарна синхронізація" in txt, "без налаштувань пропонується підключити Firebase")
+    ok("Вхід ще не ввімкнено" in txt and A.is_visible("#acc-cfg"), "без налаштувань пояснюється, як увімкнути вхід")
     ok(A.is_visible("#acc-backup") and A.is_visible("#acc-restore") and A.is_visible("#acc-wipe"), "кнопки копії й очищення на місці")
     # вставка налаштувань розбирається й зберігається (без запуску SDK: перехоплюємо init)
     A.evaluate("JL.cloud.init = async () => null")
@@ -308,8 +308,11 @@ def t_account_dialog_ui(env):
     A.click("#acc-cfg-save"); time.sleep(0.4)
     saved = A.evaluate("JSON.parse(localStorage.getItem('journal.firebase.v1'))")
     eq(saved["projectId"], "p", "налаштування збережено"); eq(saved["apiKey"], "AIzaXYZ", "apiKey")
-    ok("Увійти" in A.inner_text("#acc-body"), "після збереження з'явилась форма входу")
-    A.fill("#acc-cfg-link", "") if False else None
+    ok(A.is_visible("#acc-tab-login") and A.is_visible("#acc-tab-signup") and A.is_visible("#acc-form"), "після збереження з'явились вхід і реєстрація")
+    ok(A.is_visible("#acc-cfg-file"), "і кнопка готового файлу для GitHub")
+    # форма не перемальовується, поки в ній друкують
+    A.fill("#acc-email", "x@y.z"); A.fill("#acc-pass", "abc"); A.evaluate("JL.sync.run()"); time.sleep(0.3)
+    eq((A.input_value("#acc-email"), A.input_value("#acc-pass")), ("x@y.z", "abc"), "введене не зникає при зміні стану синхронізації")
     # неповні налаштування
     A.evaluate("localStorage.removeItem('journal.firebase.v1')"); A.reload(); A.wait_for_selector("#jr-side:not([hidden])")
     A.click("#acc-btn"); A.fill("#acc-cfg", "apiKey: 'x'"); A.click("#acc-cfg-save")

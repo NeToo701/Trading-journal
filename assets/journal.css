@@ -522,3 +522,16 @@ circle.jr-dot { fill: var(--accent); stroke: var(--panel); stroke-width: 2; }
 .cc-form .jr-actions { margin-top: 2px; }
 .cc-fw .cc-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; justify-self: start; }
 .cc-fw[hidden] { display: none; }
+
+/* вхід і реєстрація */
+.acc-dialog:focus, .acc-dialog:focus-visible { outline: none; }
+.acc-login { display: grid; gap: 14px; }
+.acc-tabs { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--line); }
+.acc-tab { min-height: 40px; padding: 8px 10px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: var(--muted); font-size: 14px; font-weight: 600; cursor: pointer; }
+.acc-tab:hover { color: var(--text); }
+.acc-tab[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--text); }
+.acc-tab:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.acc-forgot { justify-self: start; }
+.acc-setup { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+.acc-setup h3 { font-size: 14px; }
+.acc-setup .acc-link { justify-self: start; }

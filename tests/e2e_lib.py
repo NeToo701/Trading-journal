@@ -30,6 +30,9 @@ def free_port():
 
 class Env:
     def __init__(self):
+        cfg = ROOT / "firebase-config.js"            # в архівах оновлень його немає (щоб не затерти налаштування сайту): для тестів беремо порожній зразок
+        if not cfg.exists():
+            cfg.write_bytes((ROOT / "firebase-config.example.js").read_bytes())
         self.port = free_port()
         self.server = subprocess.Popen([sys.executable, "-m", "http.server", str(self.port), "--bind", "127.0.0.1"], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.url = f"http://127.0.0.1:{self.port}/index.html"

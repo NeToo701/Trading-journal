@@ -56,7 +56,7 @@ const rs = [2, -1, -1, 3, 0, -0.5, 1.5, -1];
 const trades = rs.map((r, i) => T(i + 1, `2024-03-0${i + 1}`, r, { symbol: i % 2 ? "ETHUSDT" : "BTCUSDT", direction: i < 4 ? "Лонг" : "Шорт", setup: i < 5 ? "Пробій" : "Відбій" }));
 const s = B.compute(trades.slice().reverse(), 1.5);
 eq([s.trades, s.wins, s.losses, s.be], [8, 3, 4, 1], "stats: лічильники");
-eq([s.win_rate, s.total_r, s.avg_r], [37.5, 3, 0.38], "stats: winrate, сума й середній R");
+eq([s.win_rate, s.wr_base, s.total_r, s.avg_r], [42.9, 7, 3, 0.38], "stats: winrate без беззбиткових (3 з 7), сума й середній R");
 eq([s.profit_factor, s.avg_win_r, s.avg_loss_r, s.payoff], [1.86, 2.17, -0.88, 2.47], "stats: profit factor, середні, співвідношення");
 eq([s.best_r, s.worst_r, s.max_drawdown_r], [3, -1, 2], "stats: найкраща, найгірша, просадка");
 eq([s.win_streak, s.loss_streak], [1, 2], "stats: серії (беззбиток обриває серію)");
@@ -66,7 +66,16 @@ eq(s.equity.map((p) => p.r), [2, 1, 0, 3, 3, 2.5, 4, 3], "stats: крива ре
 eq(s.equity.map((p) => p.n), [1, 2, 3, 4, 5, 6, 7, 8], "stats: номери угод");
 const bs = s.breakdowns.setup;
 eq(bs.map((r) => [r.label, r.trades, r.total_r]), [["Пробій", 5, 3], ["Відбій", 3, 0]], "stats: розбивка за сетапом");
-eq(s.breakdowns.direction.map((r) => [r.label, r.trades, r.win_rate]), [["Лонг", 4, 50], ["Шорт", 4, 25]], "stats: розбивка за напрямком");
+eq(s.breakdowns.direction.map((r) => [r.label, r.trades, r.win_rate]), [["Лонг", 4, 50], ["Шорт", 4, 33.3]], "stats: розбивка за напрямком (беззбиток не рахується)");
+{ // налаштування «рахувати беззбиткові угоди»: 3 з 8
+  globalThis.localStorage = { getItem: () => "1" };
+  const si = B.compute(trades, 1.5);
+  eq([si.win_rate, si.wr_base], [37.5, 8], "stats: winrate з беззбитковими (3 з 8)");
+  eq(si.breakdowns.direction.map((r) => r.win_rate), [50, 25], "stats: розбивка з беззбитковими");
+  eq([JL.winrate(3, 4, 8).rate, JL.winrate(0, 0, 2).rate], [37.5, 0], "winrate: з беззбитковими");
+  delete globalThis.localStorage;
+  eq([JL.winrate(3, 4, 8).rate, JL.winrate(0, 0, 2).rate, JL.winrate(1, 0, 2).rate], [42.9, null, 100], "winrate: без беззбиткових (лише беззбиткові дають «—»)");
+}
 eq(s.breakdowns.month.map((r) => [r.label, r.trades]), [["Березень 2024", 8]], "stats: розбивка за місяцями");
 eq(s.breakdowns.symbol.length, 2, "stats: розбивка за інструментом");
 const noRisk = B.compute(trades, null);

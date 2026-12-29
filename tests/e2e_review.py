@@ -307,6 +307,36 @@ def t_stats_winrate(env):
     no_errors(pg)
 
 
+def t_winrate_be(env):
+    """Winrate за замовчуванням не рахує беззбиткові угоди; перемикач вмикає їх у знаменник (статистика й розбір місяця)."""
+    pg = env.page()
+    jid = mk_journal(pg)
+    for day, outcome, pnl in ((2, "Тейк-профіт", 30), (3, "Тейк-профіт", 10), (4, "Стоп-лос", -10), (5, "Беззбиток", 0), (6, "Беззбиток", 0)):
+        mk_entry(pg, jid, opened_at=f"2026-03-0{day}T10:00", outcome=outcome, pnl=pnl)
+    st = expect_ok(pg, "get", f"/journals/{jid}/stats?group=month")["summary"]
+    eq((st["win_rate"], st["wr_base"], st["wins"], st["losses"], st["be"]), (66.7, 3, 2, 1, 2), "API: 2 з 3 (без беззбиткових)")
+    select_journal(pg, jid)
+    pg.click("#jr-tab-stats"); pg.wait_for_selector(".jr-kpis")
+    def card():
+        return pg.evaluate("""() => { const c = [...document.querySelectorAll('.jr-kpi')].find(k => k.querySelector('.jr-kpi-l').textContent === 'Winrate'); return [c.querySelector('.jr-kpi-v').textContent, c.querySelector('.jr-kpi-h').textContent]; }""")
+    v, h = card()
+    eq(v.replace("\u00a0", ""), "66,7%", "картка: 66,7%")
+    ok("2 з 3" in h and "без беззбиткових" in h and "беззбиток 2" in h, f"підказка пояснює базу: {h}")
+    ok(not pg.locator(".jr-wr-be").is_checked(), "перемикач вимкнено за замовчуванням")
+    pg.click(".jr-wr-toggle")
+    pg.wait_for_selector(".jr-kpi:has-text('40%')")
+    v, h = card()
+    ok(v == "40%" and "2 з 5" in h and "без беззбиткових" not in h, f"з перемикачем 2 з 5 = 40%: {v} / {h}")
+    ok("(2/5)" in pg.inner_text("#jr-stat-body"), "у таблиці групування (2/5)")
+    open_review(pg)
+    eq(metric_values(pg)["Winrate"], "40%", "розбір місяця теж рахує з беззбитковими")
+    pg.click("#jr-tab-stats"); pg.wait_for_selector(".jr-kpis")
+    pg.click(".jr-wr-toggle"); pg.wait_for_selector(".jr-kpi:has-text('66,7%')")
+    open_review(pg)
+    eq(metric_values(pg)["Winrate"], "66,7%", "розбір місяця без беззбиткових")
+    no_errors(pg)
+
+
 # ------------------------------------------------------------------------------------------------ бічна панель
 def t_sidebar_collapse(env):
     pg = env.page()
@@ -491,7 +521,7 @@ def t_table_scroll_buttons(env):
 
 
 TESTS = [("new_journal_defaults", t_new_journal_defaults), ("migration", t_migration), ("review_default_look", t_review_default_look),
-         ("review_config_ui", t_review_config_ui), ("review_config_api", t_review_config_api), ("stats_winrate", t_stats_winrate),
+         ("review_config_ui", t_review_config_ui), ("review_config_api", t_review_config_api), ("stats_winrate", t_stats_winrate), ("winrate_be", t_winrate_be),
          ("sidebar_collapse", t_sidebar_collapse), ("paste_button", t_paste_button), ("viewer_fullscreen", t_viewer_fullscreen), ("table_scroll_buttons", t_table_scroll_buttons)]
 
 if __name__ == "__main__":

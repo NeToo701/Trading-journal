@@ -83,6 +83,13 @@
       return f;
     }, { cls: "is-small" });
 
+  /** Перемикач «рахувати беззбиткові угоди у Winrate». Налаштування спільне для журналу й бектестів. */
+  JR.winrateToggle = function (onChange) {
+    const box = el("input", { type: "checkbox", class: "jr-wr-be", checked: window.JL.winrateIncludesBE(), onchange: () => { window.JL.setWinrateIncludesBE(box.checked); onChange(); } });
+    return el("label", { class: "jr-check jr-wr-toggle", title: "Вимкнено: winrate = прибуткові ÷ (прибуткові + збиткові). Увімкнено: ділиться на всі угоди, разом з беззбитковими." },
+      box, el("span", { text: "Беззбиткові угоди у Winrate" }));
+  };
+
   JR.showError = function (box, err) {
     box.textContent = err && err.message ? err.message : String(err);
     box.hidden = false;

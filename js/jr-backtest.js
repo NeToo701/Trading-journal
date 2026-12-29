@@ -107,6 +107,7 @@
         c.note ? el("p", { class: "jr-note bt-colnote", text: c.note }) : null),
       el("div", { class: "jr-head-actions" },
         el("button", { type: "button", class: "jr-btn jr-only-narrow", id: "bt-side-toggle", "aria-expanded": String(document.body.classList.contains("jr-side-open")), "aria-controls": "bt-side", text: "Колекції", onclick: toggleSide }),
+        JR.winrateToggle(() => loadCurrent().catch((e) => JR.toast(e.message, "error"))),
         el("button", { type: "button", class: "jr-btn is-primary", id: "bt-new-trade", text: "+ Нова угода", onclick: () => tradeForm(null) }),
         el("button", { type: "button", class: "jr-btn", id: "bt-edit-col", text: "Змінити", title: "Назва, опис і ризик на угоду", onclick: () => colForm(c) }),
         el("button", { type: "button", class: "jr-btn", id: "bt-export", text: "Експорт CSV", title: "Угоди колекції в таблицю для Excel", onclick: exportCsv }),
@@ -131,7 +132,7 @@
     const pf = s.profit_factor;
     return el("div", { class: "jr-kpis", id: "bt-kpis" },
       kpi("Угод", String(s.trades), `${s.wins} прибуткових, ${s.losses} збиткових, ${s.be} в нуль`, "", "bt-k-trades"),
-      kpi("Winrate", s.win_rate == null ? "—" : `${num(s.win_rate, 1)}%`, "частка прибуткових угод", "", "bt-k-winrate"),
+      kpi("Winrate", s.win_rate == null ? "—" : `${num(s.win_rate, 1)}%`, s.wr_base === s.trades ? "частка прибуткових угод, беззбиткові враховано" : `прибуткові з ${s.wr_base} угод, без ${s.be} беззбиткових`, "", "bt-k-winrate"),
       kpi("Результат", `${sg(s.total_r)} R`, s.return_pct != null ? `≈ ${sg(s.return_pct)}% рахунку при ризику ${num(s.risk_pct)}% на угоду` : "сума результатів усіх угод", cls(s.total_r), "bt-k-total"),
       kpi("Середній R", `${sg(s.avg_r)} R`, "очікування на одну угоду", cls(s.avg_r), "bt-k-avg"),
       kpi("Profit factor", pf == null ? "—" : num(pf), pf == null ? (s.wins ? "немає збиткових угод" : "потрібні прибуткові й збиткові") : "сума виграшів ÷ сума збитків", "", "bt-k-pf"),

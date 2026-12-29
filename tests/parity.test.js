@@ -50,7 +50,12 @@ for (const c of FX.clean_fields) {
 
 for (const c of FX.stats) {
   const entries = FX.stats_sets[c.set];
-  check("stats", `${c.group} ${c.start}..${c.end} n=${entries.length}`, capture(() => JL.stats.compute(entries, c.group, c.start, c.end)), c.result, { n: entries.length, group: c.group, start: c.start, end: c.end });
+  // Еталон (Python) рахує winrate від усіх угод, разом з беззбитковими: це режим «Беззбиткові угоди у Winrate». Додаткове поле wr_base еталон не знає.
+  globalThis.localStorage = { getItem: () => "1" };
+  const got = capture(() => JL.stats.compute(entries, c.group, c.start, c.end));
+  delete globalThis.localStorage;
+  const strip = (x) => { if (Array.isArray(x)) x.forEach(strip); else if (x && typeof x === "object") { delete x.wr_base; Object.values(x).forEach(strip); } return x; };
+  check("stats", `${c.group} ${c.start}..${c.end} n=${entries.length}`, strip(norm(got)), c.result, { n: entries.length, group: c.group, start: c.start, end: c.end });
 }
 
 for (const c of FX.parse_number) check("parse_number", JSON.stringify(c.v), JL.importer.parseNumber(c.v, c.ratio), c.result, [c.v, c.ratio]);

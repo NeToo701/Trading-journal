@@ -53,7 +53,7 @@
         apply();
       } })));
     root.append(
-      el("div", { class: "jr-toolbar jr-stat-bar" }, group, unit,
+      el("div", { class: "jr-toolbar jr-stat-bar" }, group, unit, JR.winrateToggle(load),
         el("div", { class: "jr-filters" }, el("label", { class: "jr-range" }, el("span", { text: "Від" }), from), el("label", { class: "jr-range" }, el("span", { text: "До" }), to), quick)),
       el("div", { class: "jr-error", id: "jr-stat-error", role: "alert", hidden: true }),
       el("div", { id: "jr-stat-body", "aria-live": "polite" }, el("p", { class: "jr-dim", text: "Завантажую статистику…" })));
@@ -115,7 +115,7 @@
     const dd = prefs.unit === "r" ? s.max_drawdown_r : prefs.unit === "pct" ? s.max_drawdown_pct : s.max_drawdown;
     return el("div", { class: "jr-kpis" },
       card("Результат", total == null ? "—" : `${show(total)} ${u}`, `${s.trades} угод`, fmt.sign(total)),
-      card("Winrate", s.win_rate == null ? "—" : `${plain(s.win_rate, 1)}%`, `${s.wins} з ${s.trades}; збиткових ${s.losses}; беззбиток ${s.be}`),
+      card("Winrate", s.win_rate == null ? "—" : `${plain(s.win_rate, 1)}%`, `${s.wins} з ${s.wr_base}${s.wr_base === s.trades ? "" : " (без беззбиткових)"}; збиткових ${s.losses}; беззбиток ${s.be}`),
       card("Профіт-фактор", s.profit_factor == null ? "—" : plain(s.profit_factor), "сума виграшів ÷ сума збитків"),
       card("Середня угода", avg == null ? "—" : `${show(avg)} ${u}`, null, fmt.sign(avg)),
       card("Співвідношення", s.payoff == null ? "—" : plain(s.payoff), "середній виграш ÷ середній збиток"),
@@ -185,7 +185,7 @@
       return el("tr", null,
         el("th", { scope: "row", text: r.label }),
         el("td", { "data-label": "Угод", text: String(r.trades) }),
-        el("td", { "data-label": "Winrate", text: r.win_rate == null ? "—" : `${plain(r.win_rate, 0)}% (${r.wins}/${r.trades})` }),
+        el("td", { "data-label": "Winrate", text: r.win_rate == null ? "—" : `${plain(r.win_rate, 0)}% (${r.wins}/${r.wr_base})` }),
         el("td", { "data-label": "Результат, " + u, class: "jr-num " + fmt.sign(v), text: v == null ? "—" : show(v) }),
         el("td", { class: "jr-barcell", "aria-hidden": "true" }, el("span", { class: "jr-barbox" }, bar)));
     });
@@ -248,7 +248,7 @@
           return el("tr", null,
             el("th", { scope: "row", text: r.name }),
             el("td", { "data-label": "Угод", text: String(r.trades) }),
-            el("td", { "data-label": "Winrate", text: r.win_rate == null ? "—" : `${plain(r.win_rate, 0)}% (${r.wins}/${r.trades})` }),
+            el("td", { "data-label": "Winrate", text: r.win_rate == null ? "—" : `${plain(r.win_rate, 0)}% (${r.wins}/${r.wr_base})` }),
             el("td", { "data-label": "Профіт-фактор", text: r.profit_factor == null ? "—" : plain(r.profit_factor) }),
             el("td", { "data-label": "Сер. результат, R", class: "jr-num " + fmt.sign(r.avg_r), text: r.avg_r == null ? "—" : show(r.avg_r) }),
             el("td", { "data-label": "Результат, " + u, class: "jr-num " + fmt.sign(v), text: v == null ? "—" : show(v) }));

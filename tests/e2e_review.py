@@ -26,7 +26,7 @@ def open_review(pg, month="2026-03"):
     pg.click("#jr-tab-review")
     pg.wait_for_selector("#jr-rv-month")
     pg.select_option("#jr-rv-month", month)
-    pg.wait_for_selector("#jr-rv-body .jr-card, #jr-rv-body .jr-empty")
+    pg.wait_for_selector("#jr-rv-body .jr-block, #jr-rv-body .jr-empty"); pg.wait_for_timeout(150)
 
 
 def metric_values(pg):
@@ -34,7 +34,7 @@ def metric_values(pg):
 
 
 def block_titles(pg):
-    return pg.evaluate("""() => [...document.querySelectorAll('#jr-rv-body > section, #jr-rv-body > div')].map(s => (s.querySelector('h3') || {}).textContent || (s.getAttribute('aria-label') || ''))""")
+    return pg.evaluate("""() => [...document.querySelectorAll('#jr-rv-body > section, #jr-rv-body > div')].map(s => (s.querySelector('h2') || {}).textContent || (s.getAttribute('aria-label') || ''))""")
 
 
 def read_journal(pg, jid):
@@ -62,18 +62,18 @@ def t_new_journal_defaults(env):
     pg.click("#jr-new"); pg.wait_for_selector("#jr-f-symbol")
     for k in ("by_rules", "tp_after_stop", "re_enter", "re_enter_why"):
         eq(pg.locator(f"#jr-f-{k}").count(), 0, f"у формі запису немає поля {k}")
-    form = pg.inner_text("dialog[open]")
+    form = pg.text_content("dialog[open]")
     for gone in ("Чи була угода за правилами?", "Чи дійшла ціна до тейку після стопа?", "Чи зайшов би я знову в цю позицію?", "Якщо ні, то чому?"):
         ok(gone not in form, f"у формі немає «{gone}»")
     ok("Емоційне рішення" in form and "Вхід без підтвердження сигналу" in form and "Погоня за рухом" not in form, "у формі нові варіанти ключових помилок")
-    pg.click("dialog[open] button:has-text('Скасувати')")
+    pg.click("dialog[open] .jr-x")
     # поля лишаються доступні: у «Полях» їх можна повернути у форму
-    pg.click("#jr-fields"); pg.wait_for_selector(".jr-schema-list")
+    menu(pg, "#jr-fields"); pg.wait_for_selector(".jr-schema-list")
     row = pg.locator("li.jr-schema-row:has(input[value='Чи була угода за правилами?'])")
     eq(row.locator("input[type=checkbox]").first.is_checked(), False, "у редакторі полів «У формі» вимкнено для схованого питання")
     row.locator("input[type=checkbox]").first.check()
     pg.click("dialog[open] button:has-text('Зберегти поля')"); pg.wait_for_selector("dialog[open]", state="detached")
-    pg.click("#jr-new"); pg.wait_for_selector("#jr-f-by_rules")
+    pg.click("#jr-new"); pg.wait_for_selector("#jr-f-by_rules", state="attached")
     ok(True, "сховане питання можна повернути у форму через «Поля»")
     no_errors(pg)
 
@@ -127,16 +127,39 @@ def t_review_default_look(env):
     eq((vals["Winrate"], vals["Угод"], vals["Збиткових"]), ("33,3%", "3", "2"), "значення підсумку")
     eq(vals["Результат, USDT"], "0 USDT", "результат у валюті (+30 −10 −20 = 0)")
     titles = block_titles(pg)
-    eq([t for t in titles if t], ["Підсумок місяця", "Ключові помилки місяця", "Збиткові угоди", "Висновок: березень 2026"], "порядок блоків за замовчуванням")
+    eq([t for t in titles if t], ["Підсумок місяця", "Ключові помилки місяця", "Угоди місяця", "Висновок: березень 2026"], "порядок блоків за замовчуванням")
     # у картці угоди типові питання розбору
     card = pg.locator(".jr-rv-pos").first.inner_text()
     for q in ("Чи була угода за правилами?", "Чи дійшла ціна до тейку після стопа?", "Чи зайшов би я знову в цю позицію?", "Якщо ні, то чому?", "Ключові помилки", "Висновок"):
         ok(q in card, f"у картці угоди є питання «{q}»")
+    # угоди розбираються по одній
+    eq((pg.locator(".jr-rv-pos").count(), pg.inner_text("#jr-rv-n")), (1, "Збиткова 1 з 2"), "на екрані одна угода")
+    ok(pg.locator("#jr-rv-prev").is_disabled(), "перед першою угодою нічого немає")
+    first = pg.get_attribute(".jr-rv-pos", "data-id"); pg.click("#jr-rv-go")
+    ok(pg.get_attribute(".jr-rv-pos", "data-id") != first and pg.inner_text("#jr-rv-n") == "Збиткова 2 з 2", "«Наступна угода» показує другу")
+    eq((pg.inner_text("#jr-rv-go"), pg.locator(".jr-prog .is-on").count()), ("До висновку місяця", 2), "на останній угоді кнопка веде до висновку")
+    pg.click("#jr-rv-prev"); eq(pg.get_attribute(".jr-rv-pos", "data-id"), first, "«Попередня» повертає")
+    pg.click(".jr-rv-list label:has-text('Усі угоди')")
+    pg.wait_for_selector("#jr-rv-n:has-text('Угода 1 з 3')"); pg.click(".jr-rv-list label:has-text('Збиткові')"); pg.wait_for_selector("#jr-rv-n:has-text('Збиткова 1 з 2')")
     # відповідь на питання пишеться в запис
     pg.locator(".jr-rv-pos").first.locator(".jr-choice", has_text="Так").first.click()
     pg.wait_for_timeout(1200)
     entries = expect_ok(pg, "get", f"/journals/{jid}/entries?outcome=loss")["entries"]
     ok(any(e["data"].get("by_rules") == "Так" or e["data"].get("tp_after_stop") == "Так" for e in entries), "відповідь у картці зберігається в запис")
+    # відповідь лишається після редагування запису у формі, де цього поля немає
+    eid = int(pg.get_attribute(".jr-rv-pos", "data-id"))
+    pg.click(".jr-rv-open"); pg.wait_for_selector("#jr-f-symbol"); pg.fill("#jr-f-symbol", "SOLUSDT"); pg.click("#jr-save"); pg.wait_for_selector("dialog[open]", state="detached")
+    d = expect_ok(pg, "get", f"/entries/{eid}")["entry"]["data"]
+    eq((d.get("symbol"), d.get("by_rules")), ("SOLUSDT", "Так"), "редагування у формі не стирає відповіді розбору")
+    pg.wait_for_selector(".jr-rv-facts:has-text('SOLUSDT')"); ok(True, "розбір оновився після редагування")
+    # ті самі питання є в панелі угоди
+    pg.click("#jr-tab-entries"); pg.click(f'.jr-row[data-id="{eid}"]'); pg.wait_for_selector(".jr-dt-q")
+    q = pg.locator(".jr-dt-q .jr-rv-q", has_text="Чи зайшов би я знову"); q.locator(".jr-choice", has_text="Ні").click(); pg.wait_for_selector(".jr-dt-q .jr-rv-status:has-text('Збережено')")
+    d = expect_ok(pg, "get", f"/entries/{eid}")["entry"]["data"]
+    eq((d.get("re_enter"), d.get("by_rules"), d.get("symbol")), ("Ні", "Так", "SOLUSDT"), "відповідь з панелі угоди записано, решта на місці")
+    pg.click("#jr-dt-close"); pg.click(".jr-row >> nth=0"); pg.wait_for_selector("#jr-detail.is-open"); pg.keyboard.press("ArrowDown"); pg.wait_for_timeout(250)
+    ok(pg.locator(".jr-row").nth(1).get_attribute("aria-current") == "true", "стрілка вниз показує наступний запис"); pg.click("#jr-dt-close")
+    open_review(pg)
     # висновок місяця зберігається
     pg.fill("#jr-rv-m-summary", "Тестовий висновок"); pg.wait_for_timeout(1200)
     eq(expect_ok(pg, "get", f"/journals/{jid}/review?month=2026-03")["data"]["summary"], "Тестовий висновок", "висновок місяця збережено")
@@ -221,7 +244,7 @@ def t_review_config_ui(env):
     eq(vals.get("Комісії"), "+3 USDT", "підсумок по полі журналу (sum([Комісії])) у форматі «гроші»")
     ok("Winrate+0" in vals and vals["Winrate+0"] == "33,3", f"власна статистика зі змінною: {vals.get('Winrate+0')!r}")
     titles = [t for t in block_titles(pg) if t]
-    eq(titles, ["Висновок: березень 2026", "Підсумок місяця", "Збиткові угоди"], "блок схований, порядок змінено")
+    eq(titles, ["Висновок: березень 2026", "Підсумок місяця", "Угоди місяця"], "блок схований, порядок змінено")
     ok(pg.locator("#jr-rv-m-summary").count() == 1, "поля висновку на місці")
     ok(pg.locator(".jr-rv-mgrid .jr-star").count() == 5, "нове поле-оцінка в висновку")
     card = pg.locator(".jr-rv-pos").first.inner_text()
@@ -302,8 +325,29 @@ def t_stats_winrate(env):
     pg.click("#jr-tab-stats"); pg.wait_for_selector(".jr-kpis")
     labels = pg.evaluate("() => [...document.querySelectorAll('.jr-kpi-l')].map(n => n.textContent)")
     ok("Winrate" in labels and "Прибуткових" not in labels, f"у картках статистики Winrate: {labels}")
-    heads = pg.evaluate("() => [...document.querySelectorAll('#jr-stat-body th')].map(n => n.textContent)")
-    ok("Winrate" in heads and "Прибуткових" not in heads, f"у таблицях Winrate: {heads}")
+    ok("winrate" in pg.inner_text("#jr-period-bars") and "winrate" in pg.inner_text("#jr-why-bars"), "у розбивках теж Winrate")
+    ok(pg.locator("input[name=jr-st-unit][value=pnl]").is_checked() and "0 USDT" in pg.inner_text(".jr-kpi:first-child"), "записи без R: статистика сама відкривається в грошах")
+    # одна розбивка з перемикачем, лише за полями, у яких є дані
+    dims = pg.evaluate("() => [...document.querySelectorAll('.jr-dims .jr-chip')].map(n => n.textContent)")
+    ok("Інструмент" in dims and "Помилка" in dims and "Сетап" not in dims, f"вибір розбивки: {dims}")
+    pg.click(".jr-dims .jr-chip:has-text('Помилка')"); ok("Спішка" in pg.inner_text("#jr-why-bars"), "розбивка за помилками")
+    # записи без R: у вузькому списку поруч із панеллю видно гроші, а не риску
+    pg.click("#jr-tab-entries"); pg.wait_for_selector(".jr-row"); eq(pg.locator(".jr-row .c-mon").first.is_visible(), True, "у широкому списку гроші в окремому стовпці")
+    pg.click(".jr-row >> nth=0"); pg.wait_for_timeout(500)
+    ok("USDT" in pg.locator(".jr-row .c-r").first.inner_text() and pg.locator(".jr-row .c-mon").first.is_hidden(), f"вузький список показує гроші: {pg.locator('.jr-row .c-r').first.inner_text()!r}")
+    pg.click("#jr-dt-close"); pg.click("#jr-tab-stats"); pg.wait_for_selector(".jr-dims")
+    # період і одиниці
+    pg.click("label:has(input[name=jr-st-unit][value=pnl])"); ok("0 USDT" in pg.inner_text(".jr-kpi:first-child"), "одиниці: валюта")
+    pg.click("label:has(input[name=jr-st-range][value=custom])"); pg.fill("#jr-st-to", "2026-03-02"); pg.dispatch_event("#jr-st-to", "change")
+    pg.wait_for_selector(".jr-kpi:first-child:has-text('+30 USDT')"); ok(True, "свій період рахується")
+    pg.click("label:has(input[name=jr-st-range][value=all])"); pg.wait_for_selector(".jr-kpi:first-child:has-text('3 угоди')")
+    # календар: день відкриває угоду
+    pg.click('.jr-day[data-day="2026-03-03"]'); pg.wait_for_selector("#jr-detail.is-open")
+    ok("−10" in pg.inner_text("#jr-detail") and "3 березня" in pg.inner_text("#jr-detail"), "день календаря відкриває угоду")
+    pg.click("#jr-dt-close")
+    mk_entry(pg, jid, opened_at="2026-03-03T15:00", outcome="Тейк-профіт", pnl=5, symbol="ETHUSDT"); pg.click("#jr-tab-entries"); pg.click("#jr-tab-stats"); pg.wait_for_selector('.jr-day[data-day="2026-03-03"]')
+    pg.click('.jr-day[data-day="2026-03-03"]'); pg.wait_for_selector(".jr-dayrow"); eq(pg.locator(".jr-dayrow").count(), 2, "кілька угод за день показуються списком")
+    pg.click(".jr-dayrow:has-text('ETHUSDT')"); pg.wait_for_selector("#jr-detail:has-text('ETHUSDT')")
     no_errors(pg)
 
 
@@ -327,7 +371,7 @@ def t_winrate_be(env):
     pg.wait_for_selector(".jr-kpi:has-text('40%')")
     v, h = card()
     ok(v == "40%" and "2 з 5" in h and "без беззбиткових" not in h, f"з перемикачем 2 з 5 = 40%: {v} / {h}")
-    ok("(2/5)" in pg.inner_text("#jr-stat-body"), "у таблиці групування (2/5)")
+    ok("(2 з 5)" in pg.inner_text("#jr-period-bars"), "у періодах видно базу (2 з 5)")
     open_review(pg)
     eq(metric_values(pg)["Winrate"], "40%", "розбір місяця теж рахує з беззбитковими")
     pg.click("#jr-tab-stats"); pg.wait_for_selector(".jr-kpis")
@@ -344,27 +388,30 @@ def t_sidebar_collapse(env):
     select_journal(pg, jid)
     btn = pg.locator("#jr-side-collapse")
     eq(btn.get_attribute("aria-expanded"), "true", "панель розгорнута за замовчуванням")
-    w0 = pg.evaluate("document.querySelector('#jr-side').getBoundingClientRect().width")
+    w0 = pg.evaluate("document.querySelector('#jr-main').getBoundingClientRect().left")
     btn.click()
     eq(btn.get_attribute("aria-expanded"), "false", "після кліку панель згорнута")
-    w1 = pg.evaluate("document.querySelector('#jr-side').getBoundingClientRect().width")
+    w1 = pg.evaluate("document.querySelector('#jr-main').getBoundingClientRect().left")
     ok(w0 > 200 and w1 < 80, f"ширина панелі: було {w0}, стало {w1}")
     ok(not pg.locator(".jr-jbtn").first.is_visible(), "список журналів схований")
     ok(pg.evaluate("document.querySelector('#jr-main').getBoundingClientRect().width") > 900, "вміст зайняв звільнене місце")
     # вибір переживає перезавантаження
-    pg.reload(); pg.wait_for_selector("#jr-side:not([hidden])")
-    ok(pg.evaluate("document.querySelector('#jr-shell').classList.contains('is-side-collapsed')"), "після перезавантаження панель лишається згорнутою")
-    eq(pg.locator("#jr-side-collapse").get_attribute("aria-label"), "Розгорнути панель журналів", "підпис кнопки")
+    pg.reload(); pg.wait_for_selector("#jr-side:not([hidden])", state="attached")
+    ok(pg.locator("#tab-backtest").is_visible() and pg.evaluate("document.body.classList.contains('is-rail-collapsed')"), "після перезавантаження панель лишається згорнутою")
+    eq(pg.locator("#jr-side-collapse").get_attribute("aria-label"), "Розгорнути меню", "підпис кнопки")
     pg.locator("#jr-side-collapse").click()
     ok(pg.locator(".jr-jbtn").first.is_visible(), "панель розгорнулась")
     pg.reload(); pg.wait_for_selector("#jr-side:not([hidden])")
-    ok(not pg.evaluate("document.querySelector('#jr-shell').classList.contains('is-side-collapsed')"), "розгорнутий стан теж зберігається")
+    ok(not pg.evaluate("document.body.classList.contains('is-rail-collapsed')"), "розгорнутий стан теж зберігається")
     # на вузькому екрані згортання не заважає
     pg.locator("#jr-side-collapse").click()
     pg.set_viewport_size({"width": 700, "height": 900}); pg.wait_for_timeout(200)
     ok(not pg.locator("#jr-side-collapse").is_visible(), "на телефоні кнопки згортання немає")
-    pg.click("#jr-side-toggle"); pg.wait_for_timeout(200)
-    ok(pg.locator(".jr-jbtn").first.is_visible(), "на телефоні список журналів відкривається кнопкою «Журнали»")
+    ok(not pg.locator(".jr-jbtn").first.is_visible(), "на телефоні меню сховане")
+    pg.click("#jr-side-toggle"); pg.wait_for_timeout(400)
+    ok(pg.locator(".jr-jbtn").first.is_visible() and pg.locator("#acc-btn").is_visible(), "на телефоні кнопка ☰ відкриває журнали й акаунт")
+    pg.mouse.click(660, 400); pg.wait_for_timeout(400)
+    ok(not pg.locator(".jr-jbtn").first.is_visible(), "торкання поза меню закриває його")
     no_errors(pg)
 
 
@@ -375,6 +422,7 @@ def t_paste_button(env):
     jid = mk_journal(pg)
     select_journal(pg, jid)
     pg.click("#jr-new"); pg.wait_for_selector("#jr-paste-media")
+    pg.wait_for_timeout(400)                                               # вікно форми виїжджає збоку
     ok(pg.locator("#jr-paste-media").is_visible() and "Вставити" in pg.inner_text("#jr-paste-media"), "поруч із завантаженням є кнопка «Вставити»")
     box_drop = pg.locator(".jr-drop").bounding_box(); box_btn = pg.locator("#jr-paste-media").bounding_box()
     ok(box_btn["x"] > box_drop["x"] + box_drop["width"] - 2 and abs(box_btn["y"] - box_drop["y"]) < 40, "кнопка стоїть поруч (праворуч від зони завантаження)")
@@ -396,7 +444,7 @@ def t_paste_button(env):
     ents = expect_ok(pg, "get", f"/journals/{jid}/entries")["entries"]
     eq((len(ents), len(ents[0]["media"]), ents[0]["media"][0]["mime"]), (1, 1, "image/png"), "запис збережено разом із вставленим зображенням")
     # Ctrl+V як і раніше працює
-    pg.click(".jr-row")
+    pg.click(".jr-row"); pg.click("#jr-dt-edit")
     pg.wait_for_selector("#jr-paste-media")
     pg.evaluate("""async () => { const b = await __t.png(30, 30, false); await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]); }""")
     pg.click("#jr-paste-media")
@@ -428,14 +476,14 @@ def t_viewer_fullscreen(env):
     ok(pg.locator("#jr-vw-prev").count() == 0, "одне фото: стрілок гортання немає")
     lvl = lambda: pg.locator(".jr-vw-level").inner_text()
     tr = lambda: pg.evaluate("document.querySelector('.jr-vw-stage img').style.transform")
-    eq(lvl(), "75%", "масштаб по екрану (1000 px заввишки у вікні 745 px)")
+    eq(lvl(), "74%", "масштаб по екрану (1000 px заввишки у вікні 744 px)")
     # кнопки масштабу
     pg.click('button[aria-label^="Збільшити"]')
     ok(tr() != "" and int(lvl()[:-1]) > 100, f"кнопка + збільшує: {lvl()}")
     pg.click('button[aria-label^="Справжній розмір"]')
     eq(lvl(), "100%", "«1:1» показує справжній розмір")
     pg.click('button[aria-label^="Справжній розмір"]')
-    eq((lvl(), tr()), ("75%", ""), "повторне «1:1» повертає за розміром екрана")
+    eq((lvl(), tr()), ("74%", ""), "повторне «1:1» повертає за розміром екрана")
     # коліщатко
     pg.mouse.move(640, 450); pg.mouse.wheel(0, -400); pg.wait_for_timeout(100)
     ok(tr() != "" and int(lvl()[:-1]) > 75, f"коліщатко збільшує: {lvl()}")
@@ -445,11 +493,11 @@ def t_viewer_fullscreen(env):
     ok(tr() != t0, "перетягування пересуває збільшене фото")
     # подвійний клік: повертає за розміром екрана і навпаки
     pg.mouse.dblclick(640, 450)
-    eq((lvl(), tr()), ("75%", ""), "подвійний клік скидає масштаб")
+    eq((lvl(), tr()), ("74%", ""), "подвійний клік скидає масштаб")
     pg.mouse.dblclick(640, 450)
     ok(int(lvl()[:-1]) > 150, f"подвійний клік наближає: {lvl()}")
     pg.keyboard.press("0")
-    eq(lvl(), "75%", "клавіша 0 вміщує фото в екран")
+    eq(lvl(), "74%", "клавіша 0 вміщує фото в екран")
     # Esc закриває лише перегляд, форма лишається з фото
     pg.keyboard.press("Escape"); pg.wait_for_timeout(150)
     eq(pg.locator("dialog[open]").count(), 1, "Esc закрив перегляд, форма на місці")
@@ -463,7 +511,7 @@ def t_viewer_fullscreen(env):
     pg.fill("#jr-f-symbol", "ETHUSDT")
     pg.click("dialog[open] button[type=submit]")
     pg.wait_for_selector("#jr-list tr.jr-row", timeout=5000)
-    pg.click(".jr-row"); pg.wait_for_selector("#jr-paste-media")
+    pg.click(".jr-row"); pg.click("#jr-dt-edit"); pg.wait_for_selector("#jr-paste-media")
     pg.evaluate("""async () => { const b = await __t.png(300, 200, false); await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]); }""")
     pg.click("#jr-paste-media"); pg.wait_for_selector(".jr-thumb.is-pending")
     pg.locator(".jr-thumb:not(.is-pending) .jr-thumb-open").click()
@@ -492,7 +540,7 @@ def t_viewer_fullscreen(env):
 
 
 def t_table_scroll_buttons(env):
-    pg = env.page(width=1000, height=800)
+    pg = env.page(width=1120, height=800)
     jid = mk_journal(pg)
     f = expect_ok(pg, "get", f"/journals/{jid}/fields")["fields"]
     for x in f:
@@ -514,6 +562,7 @@ def t_table_scroll_buttons(env):
     pg.click("#jr-scroll-start"); pg.wait_for_timeout(900)
     eq(pg.evaluate("document.querySelector('.jr-table-wrap').scrollLeft"), 0, "кнопка «На початок» повертає назад")
     # на широкому екрані, де таблиця вміщується, кнопки не потрібні
+    pg.evaluate("document.querySelector('.jr-main').scrollTop = 600"); pg.wait_for_timeout(100)
     pg.set_viewport_size({"width": 1900, "height": 900}); pg.wait_for_timeout(500)
     wide = pg.evaluate("(() => { const w = document.querySelector('.jr-table-wrap'); return w.scrollWidth <= w.clientWidth + 2; })()")
     if wide: ok(pg.locator("#jr-table-nav").is_hidden(), "якщо таблиця вміщується, кнопки приховані")

@@ -62,5 +62,14 @@
     return m > 0 ? `через ${dur}` : `${dur} тому`;
   }
 
-  window.UI = { el, svg, impactIcon, whenText, IMPACT_LABEL };
+  /* Іконки інтерфейсу (сітка 24 × 24). */
+  const ICONS = {
+    menu: ["M4 7h16M4 12h16M4 17h16"], more: ["M5 12h.01M12 12h.01M19 12h.01"], x: ["M6 6l12 12M18 6L6 18"], plus: ["M12 5v14M5 12h14"],
+    left: ["M14.5 5.5 8 12l6.5 6.5"], right: ["M9.5 5.5 16 12l-6.5 6.5"], edit: ["M4 20h4L19 9l-4-4L4 16zM13 7l4 4"], filter: ["M4 6h16M7 12h10M10 18h4"],
+    paste: ["M9 5H6.5A1.5 1.5 0 0 0 5 6.5v13A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-13A1.5 1.5 0 0 0 17.5 5H15M9 3.5h6v3.5H9z"],
+    cloud: ["M7 18a4 4 0 0 1-.6-7.95A6 6 0 0 1 18 9.5a4.3 4.3 0 0 1-.5 8.5z"], user: ["M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20a7.5 7.5 0 0 1 15 0"], image: ["M5 5h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM4 16l5-5 4 4 2-2 5 5M15 9.5h.01"],
+  };
+  const icon = (name) => { const s = svg(ICONS[name], { box: "0 0 24 24", w: name === "more" ? "3" : "1.7" }); s.setAttribute("class", "ic"); return s; };
+
+  window.UI = { el, svg, icon, impactIcon, whenText, IMPACT_LABEL };
 })();

@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com; frame-src https://*.firebaseapp.com https://*.web.app; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#0b1424">
+  <meta name="theme-color" content="#ffffff">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Журнал">
@@ -15,50 +15,28 @@
   <link rel="icon" type="image/png" href="assets/icon-192.png">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="preload" href="assets/fonts/inter-400.woff" as="font" type="font/woff" crossorigin>
-  <link rel="stylesheet" href="assets/style.css">
-  <link rel="stylesheet" href="assets/journal.css">
-  <script src="js/theme.js"></script>
+  <link rel="stylesheet" href="assets/style.css?v=10">
+  <link rel="stylesheet" href="assets/journal.css?v=10">
+  <script src="js/theme.js?v=10"></script>
 </head>
 <body class="jr-body" data-view="journal">
   <a class="jr-skip" href="#jr-main">До вмісту</a>
-  <header class="top jr-top">
-    <div class="brand">
-      <svg viewBox="0 0 26 26" aria-hidden="true"><rect x="3" y="3" width="16" height="20" rx="2.5" fill="none" stroke="#5aa9ff" stroke-width="2"/><path d="M7 9h8M7 13h8M7 17h5" stroke="#2dd4a4" stroke-width="2" stroke-linecap="round"/><path d="M21 7v14" stroke="#ff6b81" stroke-width="2" stroke-linecap="round"/></svg>
-      <span>Журнал трейдера <span class="brand-sub">особистий записник, працює без сервера</span></span>
-    </div>
-    <nav class="tabs" aria-label="Розділи">
-      <a href="#journal" id="tab-journal" aria-current="page">Журнал</a>
-      <a href="#backtest" id="tab-backtest">Бектести</a>
-      <a href="#calc" id="tab-calc">Калькулятори</a>
-      <a href="#calendar" id="tab-calendar">Календар новин</a>
+  <header class="rail-top">
+    <div class="brand"><svg class="ic brand-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3.5h11a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5zM5 3.5v17M9 8h5M9 12h5"/></svg><span>Журнал трейдера</span>
+      <button type="button" class="rail-col" id="jr-side-collapse" aria-controls="jr-side"></button></div>
+    <nav class="rail-nav" aria-label="Розділи">
+      <a href="#journal" id="tab-journal" data-tab="journal" title="Журнал" aria-current="page"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3.5h11a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5zM5 3.5v17M9 8h5M9 12h5"/></svg><span>Журнал</span></a>
+      <a href="#backtest" id="tab-backtest" data-tab="backtest" title="Бектести"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4h4M12 8v4.5l3 1.8"/></svg><span>Бектести</span></a>
+      <a href="#calc" id="tab-calc" data-tab="calc" title="Калькулятори"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8.5 7h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01"/></svg><span>Калькулятори</span></a>
+      <a href="#calendar" id="tab-calendar" data-tab="calendar" title="Новини"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 5h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM4 10h16M8.5 3v4M15.5 3v4"/></svg><span>Новини</span></a>
     </nav>
-    <div class="top-end">
-      <a class="next-chip" id="next-chip" href="#calendar" hidden></a>
-      <button type="button" class="jr-btn jr-install" id="jr-install" hidden>Встановити як застосунок</button>
-      <div class="theme" id="theme" role="radiogroup" aria-label="Тема оформлення">
-        <label><input type="radio" name="theme" value="system"><span title="Як в операційній системі">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.75" y="2.5" width="12.5" height="8.5" rx="1.5"/><path d="M5.5 14h5M8 11v3"/></svg>
-          <span class="t-label">Системна</span></span></label>
-        <label><input type="radio" name="theme" value="light"><span title="Світла тема">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></svg>
-          <span class="t-label">Світла</span></span></label>
-        <label><input type="radio" name="theme" value="dark"><span title="Темна тема">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 9.6A5.6 5.6 0 0 1 6.4 2.5a5.6 5.6 0 1 0 7.1 7.1Z"/></svg>
-          <span class="t-label">Темна</span></span></label>
-        <label><input type="radio" name="theme" value="blue"><span title="Синя тема">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.6c2.6 3 4.2 5 4.2 7.2a4.2 4.2 0 0 1-8.4 0C3.8 6.6 5.4 4.6 8 1.6Z"/></svg>
-          <span class="t-label">Синя</span></span></label>
-      </div>
-      <div class="account"><button type="button" class="acc-btn" id="acc-btn" aria-haspopup="dialog"><span class="acc-name">Акаунт</span></button></div>
-    </div>
   </header>
+  <div class="side-veil" id="side-veil"></div>
 
   <dialog class="acc-dialog" id="acc-dialog" tabindex="-1" aria-labelledby="acc-title">
     <div class="acc-head">
       <h2 id="acc-title">Акаунт і дані</h2>
-      <button type="button" class="acc-x" id="acc-close" aria-label="Закрити">
-        <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>
-      </button>
+      <button type="button" class="jr-ib" id="acc-close" aria-label="Закрити"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
     <div id="acc-body"></div>
   </dialog>
@@ -69,6 +47,7 @@
       <p class="jr-dim jr-boot" id="jr-boot">Завантажую…</p>
       <noscript><p>Для роботи журналу потрібен JavaScript.</p></noscript>
     </main>
+    <aside class="jr-detail" id="jr-detail" aria-label="Угода" inert></aside>
   </div>
 
   <div class="jr-shell" id="bt-shell" hidden>
@@ -81,65 +60,89 @@
     <main class="jr-main" id="calc-main" tabindex="-1"></main>
   </div>
 
-  <main class="cal" id="calendar-view" hidden>
-    <aside class="cal-side">
-      <section class="panel" aria-labelledby="flt-h">
-        <h2 id="flt-h">Фільтри</h2>
-        <div class="cal-form" id="cal-filters"></div>
+  <main class="cal" id="calendar-view" hidden tabindex="-1">
+    <header class="jr-head">
+      <button type="button" class="jr-ib jr-only-narrow" id="cal-side-toggle" aria-label="Налаштування й акаунт" aria-controls="rail-foot"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <div class="jr-title"><h1 id="cal-h">Економічний календар</h1><p class="jr-dim" id="cal-meta">Завантажую події…</p></div>
+      <button type="button" class="jr-btn jr-only-narrow" id="cal-flt-btn" aria-expanded="false" aria-controls="cal-side">Фільтри</button>
+    </header>
+    <div class="cal-grid">
+      <section class="cal-main" aria-labelledby="cal-h">
+        <div id="cal-status" class="status" hidden></div>
+        <div id="cal-list" aria-live="polite"></div>
       </section>
-      <section class="panel" aria-labelledby="alr-h">
-        <h2 id="alr-h">Нагадування</h2>
-        <div class="cal-form" id="cal-alerts"></div>
-      </section>
-    </aside>
-    <section class="cal-main" aria-labelledby="cal-h">
-      <div class="panel cal-head">
-        <div>
-          <h1 id="cal-h">Економічний календар</h1>
-          <p class="cal-meta" id="cal-meta">Завантажую події…</p>
-        </div>
-        <div class="field cal-tz" id="cal-tz"></div>
-      </div>
-      <div id="cal-status" class="status" hidden></div>
-      <div id="cal-list" aria-live="polite"></div>
-    </section>
+      <aside class="cal-side" id="cal-side">
+        <section aria-labelledby="flt-h"><h2 id="flt-h">Фільтри</h2><div class="cal-form" id="cal-filters"></div><div class="cal-form"><div class="field cal-tz" id="cal-tz"></div></div></section>
+        <section aria-labelledby="alr-h"><h2 id="alr-h">Нагадування</h2><div class="cal-form" id="cal-alerts"></div></section>
+      </aside>
+    </div>
   </main>
 
-  <footer class="foot">
-    <p>Журнал це особистий записник. Дані зберігаються у твоєму браузері (і, якщо ти ввімкнув хмару, у твоєму акаунті Firebase). Це не фінансова порада й не торговий сигнал.</p>
-  </footer>
+  <div class="rail-foot" id="rail-foot">
+    <a class="next-chip" id="next-chip" href="#calendar" hidden></a>
+    <button type="button" class="rail-btn jr-install" id="jr-install" hidden><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14"/></svg><span>Встановити застосунок</span></button>
+    <div class="menu-wrap">
+      <button type="button" class="rail-btn" id="set-btn" aria-haspopup="true" aria-expanded="false" aria-controls="set-menu" title="Вигляд"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M7 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0"/></svg><span>Вигляд</span></button>
+      <div class="jr-menu is-up" id="set-menu" hidden>
+        <p class="jr-menu-h">Тема</p>
+    <div class="theme" id="theme" role="radiogroup" aria-label="Тема оформлення">
+      <label><input type="radio" name="theme" value="system"><span title="Як в операційній системі">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.75" y="2.5" width="12.5" height="8.5" rx="1.5"/><path d="M5.5 14h5M8 11v3"/></svg>
+        <span class="t-label">Системна</span></span></label>
+      <label><input type="radio" name="theme" value="light"><span title="Світла тема">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></svg>
+        <span class="t-label">Світла</span></span></label>
+      <label><input type="radio" name="theme" value="dark"><span title="Темна тема">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 9.6A5.6 5.6 0 0 1 6.4 2.5a5.6 5.6 0 1 0 7.1 7.1Z"/></svg>
+        <span class="t-label">Темна</span></span></label>
+      <label><input type="radio" name="theme" value="blue"><span title="Синя тема">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.6c2.6 3 4.2 5 4.2 7.2a4.2 4.2 0 0 1-8.4 0C3.8 6.6 5.4 4.6 8 1.6Z"/></svg>
+        <span class="t-label">Синя</span></span></label>
+    </div>
+      </div>
+    </div>
+    <button type="button" class="rail-btn acc-btn" id="acc-btn" aria-haspopup="dialog"><span class="acc-name">Акаунт</span></button>
+  </div>
+  <nav class="mb" id="mb" aria-label="Розділи">
+    <a href="#journal" data-tab="journal"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3.5h11a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5zM5 3.5v17M9 8h5M9 12h5"/></svg><span>Журнал</span></a>
+    <a href="#backtest" data-tab="backtest"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4h4M12 8v4.5l3 1.8"/></svg><span>Бектести</span></a>
+    <button type="button" class="mb-add" id="mb-add" aria-label="Новий запис"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    <a href="#calc" data-tab="calc"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8.5 7h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01"/></svg><span>Калькулятор</span></a>
+    <a href="#calendar" data-tab="calendar"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 5h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM4 10h16M8.5 3v4M15.5 3v4"/></svg><span>Новини</span></a>
+  </nav>
+
   <div class="toasts" id="toasts" role="region" aria-label="Нагадування про новини" aria-live="polite"></div>
   <div class="jr-toasts" id="jr-toasts" role="status" aria-live="polite"></div>
 
-  <script src="js/ui.js"></script>
-  <script src="lib/jl-util.js"></script>
-  <script src="lib/jl-schema.js"></script>
-  <script src="lib/jl-stats.js"></script>
-  <script src="lib/jl-formula.js"></script>
-  <script src="lib/jl-review.js"></script>
-  <script src="lib/jl-backtest.js"></script>
-  <script src="lib/jl-calc.js"></script>
-  <script src="lib/jl-calc-tools.js"></script>
-  <script src="lib/jl-import.js"></script>
-  <script src="lib/jl-news.js"></script>
-  <script src="lib/jl-db.js"></script>
-  <script src="lib/jl-api.js"></script>
-  <script src="lib/jl-backup.js"></script>
-  <script src="lib/jl-sync.js"></script>
-  <script src="lib/jl-firebase.js"></script>
+  <script src="js/ui.js?v=10"></script>
+  <script src="lib/jl-util.js?v=10"></script>
+  <script src="lib/jl-schema.js?v=10"></script>
+  <script src="lib/jl-stats.js?v=10"></script>
+  <script src="lib/jl-formula.js?v=10"></script>
+  <script src="lib/jl-review.js?v=10"></script>
+  <script src="lib/jl-backtest.js?v=10"></script>
+  <script src="lib/jl-calc.js?v=10"></script>
+  <script src="lib/jl-calc-tools.js?v=10"></script>
+  <script src="lib/jl-import.js?v=10"></script>
+  <script src="lib/jl-news.js?v=10"></script>
+  <script src="lib/jl-db.js?v=10"></script>
+  <script src="lib/jl-api.js?v=10"></script>
+  <script src="lib/jl-backup.js?v=10"></script>
+  <script src="lib/jl-sync.js?v=10"></script>
+  <script src="lib/jl-firebase.js?v=10"></script>
   <script src="firebase-config.js"></script>
-  <script src="js/jr-core.js"></script>
-  <script src="js/jr-fields.js"></script>
-  <script src="js/jr-entries.js"></script>
-  <script src="js/jr-stats.js"></script>
-  <script src="js/jr-schema.js"></script>
-  <script src="js/jr-review.js"></script>
-  <script src="js/jr-review-cfg.js"></script>
-  <script src="js/jr-import.js"></script>
-  <script src="js/jr-backtest.js"></script>
-  <script src="js/jr-calc.js"></script>
-  <script src="js/jr-account.js"></script>
-  <script src="js/journal.js"></script>
-  <script src="js/jr-calendar.js"></script>
+  <script src="js/jr-core.js?v=10"></script>
+  <script src="js/jr-fields.js?v=10"></script>
+  <script src="js/jr-entries.js?v=10"></script>
+  <script src="js/jr-stats.js?v=10"></script>
+  <script src="js/jr-schema.js?v=10"></script>
+  <script src="js/jr-review.js?v=10"></script>
+  <script src="js/jr-review-cfg.js?v=10"></script>
+  <script src="js/jr-import.js?v=10"></script>
+  <script src="js/jr-backtest.js?v=10"></script>
+  <script src="js/jr-calc.js?v=10"></script>
+  <script src="js/jr-account.js?v=10"></script>
+  <script src="js/journal.js?v=10"></script>
+  <script src="js/jr-calendar.js?v=10"></script>
 </body>
 </html>

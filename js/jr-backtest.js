@@ -5,7 +5,6 @@
   "use strict";
   const JR = window.JR;
   const { el, fmt } = JR;
-  const SVG_NS = "http://www.w3.org/2000/svg";
   const $ = (s, r) => (r || document).querySelector(s);
   const B = (JR.backtest = {});
   const LAST_KEY = "journal.bt.last.v1", SORT_KEY = "journal.bt.sort.v1", BY_KEY = "journal.bt.by.v1";
@@ -19,7 +18,6 @@
   let by = Object.keys(window.JL.bt.BREAKDOWNS).includes(lsGet(BY_KEY)) ? lsGet(BY_KEY) : "setup";
   let newestFirst = lsGet(SORT_KEY) !== "asc";
   let memo = null;                       // останні дата, інструмент, напрямок і сетап: підставляються в наступну нову угоду
-  let resizeObs = null;
 
   const side = () => $("#bt-side");
   const main = () => $("#bt-main");
@@ -47,14 +45,14 @@
       renderSide();
       if (current) await loadCurrent(); else { data = null; renderEmpty(); }
     } catch (e) {
-      main().replaceChildren(el("section", { class: "jr-gate" }, el("h1", { text: "Не вдалося відкрити бектести" }), el("p", { text: e.message || String(e) }),
+      main().replaceChildren(el("section", { class: "jr-gate" }, el("h2", { text: "Не вдалося відкрити бектести" }), el("p", { text: e.message || String(e) }),
         el("div", { class: "jr-actions" }, el("button", { type: "button", class: "jr-btn is-primary", text: "Спробувати ще раз", onclick: () => B.show() }))));
     }
   };
 
   async function select(id) {
     current = id; lsSet(LAST_KEY, String(id));
-    document.body.classList.remove("jr-side-open");
+    JR.side(false);
     renderSide();
     try { await loadCurrent(); } catch (e) { JR.toast(e.message, "error"); }
   }
@@ -71,134 +69,69 @@
   function renderSide() {
     side().replaceChildren(
       el("section", { class: "jr-side-block", "aria-labelledby": "bt-side-h" },
-        el("h2", { id: "bt-side-h", text: "Колекції бектестів" }),
+        el("div", { class: "jr-side-h" }, el("h2", { id: "bt-side-h", text: "Колекції" }), JR.iconBtn("plus", "Нова колекція", createCol, { id: "bt-add-col" })),
         cols.length ? el("ul", { class: "jr-jlist" }, cols.map((c) => el("li", null,
           el("button", { type: "button", class: "jr-jbtn", "data-id": String(c.id), "aria-current": c.id === current ? "true" : null, onclick: () => select(c.id) },
             el("span", { class: "jr-jname", text: c.name }),
             el("span", { class: "jr-jcount", text: String(c.trades || 0), title: "Угод", "aria-label": `${c.trades || 0} угод` })))))
-          : el("p", { class: "jr-dim jr-side-empty", text: "Колекцій ще немає" }),
-        el("button", { type: "button", class: "jr-btn is-quiet jr-add", id: "bt-add-col", text: "+ Нова колекція", onclick: createCol })),
-      el("p", { class: "jr-note", text: "Колекція це окремий бектест: наприклад «Пробій діапазону, BTC 2023» або «Відбій від рівня, EURUSD». У кожної своя статистика." }));
+          : el("p", { class: "jr-dim jr-side-empty", text: "Колекцій ще немає" })));
   }
 
+  const TOGGLE = { id: "bt-side-toggle", controls: "bt-side", label: "Колекції й меню" };
   function renderEmpty() {
-    main().replaceChildren(el("section", { class: "jr-gate", id: "bt-gate" },
-      el("h1", { text: "Створи першу колекцію бектесту" }),
-      el("p", { text: "Колекція це окремий бектест стратегії. Записуй у неї угоди з історичних тестів: дату, інструмент, напрямок, сетап і результат у R. Зверху автоматично рахується статистика й крива результату." }),
-      el("div", { class: "jr-actions" },
-        el("button", { type: "button", class: "jr-btn jr-only-narrow", text: "Колекції", onclick: toggleSide }),
-        el("button", { type: "button", class: "jr-btn is-primary", id: "bt-create-first", text: "Нова колекція", onclick: createCol }))));
+    main().replaceChildren(JR.head({ title: "Бектести", id: "bt-h0", toggle: TOGGLE }), el("section", { class: "jr-gate", id: "bt-gate" },
+      el("h2", { text: "Створи першу колекцію бектесту" }),
+      el("p", { text: "Колекція це окремий бектест стратегії, наприклад «Пробій діапазону, BTC 2023». Записуй у неї угоди з історичних тестів: дату, інструмент, напрямок, сетап і результат у R. Статистика й крива результату рахуються самі." }),
+      el("div", { class: "jr-actions" }, el("button", { type: "button", class: "jr-btn is-primary", id: "bt-create-first", text: "Нова колекція", onclick: createCol }))));
   }
-
-  function toggleSide() {
-    const open = document.body.classList.toggle("jr-side-open");
-    const b = $("#bt-side-toggle"); if (b) b.setAttribute("aria-expanded", String(open));
-  }
+  /** «+» у нижньому меню телефона. */
+  B.add = () => (data ? tradeForm(null) : createCol());
 
   // ---------------------------------------------------------------- вміст колекції
   function renderMain() {
-    if (resizeObs) { resizeObs.disconnect(); resizeObs = null; }
     const c = data.backtest, st = data.stats, n = data.trades.length;
-    const period = st.first_day ? `, період ${fmt.dateTime(st.first_day)} – ${fmt.dateTime(st.last_day)}` : "";
-    const head = el("header", { class: "jr-head" },
-      el("div", { class: "jr-title" },
-        el("h1", { id: "bt-h1", text: c.name }),
-        el("p", { class: "jr-dim" }, el("span", { class: "jr-badge", text: "Бектест" }), `угод ${n}${c.risk_pct != null ? `, ризик ${num(c.risk_pct)}% на угоду` : ""}${period}`),
-        c.note ? el("p", { class: "jr-note bt-colnote", text: c.note }) : null),
-      el("div", { class: "jr-head-actions" },
-        el("button", { type: "button", class: "jr-btn jr-only-narrow", id: "bt-side-toggle", "aria-expanded": String(document.body.classList.contains("jr-side-open")), "aria-controls": "bt-side", text: "Колекції", onclick: toggleSide }),
-        JR.winrateToggle(() => loadCurrent().catch((e) => JR.toast(e.message, "error"))),
-        el("button", { type: "button", class: "jr-btn is-primary", id: "bt-new-trade", text: "+ Нова угода", onclick: () => tradeForm(null) }),
-        el("button", { type: "button", class: "jr-btn", id: "bt-edit-col", text: "Змінити", title: "Назва, опис і ризик на угоду", onclick: () => colForm(c) }),
-        el("button", { type: "button", class: "jr-btn", id: "bt-export", text: "Експорт CSV", title: "Угоди колекції в таблицю для Excel", onclick: exportCsv }),
-        el("button", { type: "button", class: "jr-btn is-danger-quiet", id: "bt-delete", text: "Видалити", onclick: deleteCol })));
+    const sub = [c.risk_pct != null ? `ризик ${num(c.risk_pct)}% на угоду` : null, st.first_day ? `період ${fmt.dateTime(st.first_day)} – ${fmt.dateTime(st.last_day)}` : null].filter(Boolean).join(", ");
+    const head = JR.head({ title: c.name, id: "bt-h1", sub: sub ? sub.charAt(0).toUpperCase() + sub.slice(1) : null, toggle: TOGGLE, menuId: "bt-menu",
+      actions: [el("button", { type: "button", class: "jr-btn is-primary jr-not-narrow", id: "bt-new-trade", onclick: () => tradeForm(null) }, JR.icon("plus"), "Нова угода")],
+      menu: [JR.menuItem("Назва, опис і ризик", () => colForm(c), { id: "bt-edit-col" }), JR.menuItem("Експорт CSV", exportCsv, { id: "bt-export", title: "Угоди колекції в таблицю для Excel" }), JR.menuItem("Видалити колекцію…", deleteCol, { id: "bt-delete", class: "jr-mi is-bad" })] });
+    const note = c.note ? el("p", { class: "jr-note bt-colnote", text: c.note }) : "";
     if (!n) {
-      main().replaceChildren(head, el("div", { class: "jr-empty", id: "bt-empty" },
+      main().replaceChildren(head, note, el("div", { class: "jr-empty", id: "bt-empty" },
         el("h3", { text: "У цій колекції ще немає угод" }),
         el("p", { text: "Додай першу угоду з бектесту: достатньо вказати результат у R. Решту полів можна заповнити для зручнішої статистики." }),
-        el("button", { type: "button", class: "jr-btn is-primary", id: "bt-first-trade", text: "+ Нова угода", onclick: () => tradeForm(null) })));
+        el("button", { type: "button", class: "jr-btn is-primary", id: "bt-first-trade", onclick: () => tradeForm(null) }, JR.icon("plus"), "Нова угода")));
       return;
     }
-    main().replaceChildren(head, kpis(st),
-      el("section", { class: "jr-card bt-card", id: "bt-equity", "aria-label": "Крива результату" }, el("h3", { text: "Крива результату, R" }), equity(st)),
+    main().replaceChildren(head, note, kpis(st),
+      el("div", { class: "bt-wr" }, JR.winrateToggle(() => loadCurrent().catch((e) => JR.toast(e.message, "error")))),
+      el("section", { class: "jr-block", id: "bt-equity", "aria-label": "Крива результату" }, el("h2", { text: "Крива результату, R" }), equity(st)),
       breakdownCard(st), tradesCard());
-  }
-
-  function kpi(label, value, hint, sign, id) {
-    return el("div", { class: "jr-kpi", id }, el("span", { class: "jr-kpi-l", text: label }), el("span", { class: "jr-kpi-v" + (sign ? " " + sign : ""), text: value }), hint ? el("span", { class: "jr-kpi-h", text: hint }) : null);
   }
 
   function kpis(s) {
     const pf = s.profit_factor;
-    return el("div", { class: "jr-kpis", id: "bt-kpis" },
-      kpi("Угод", String(s.trades), `${s.wins} прибуткових, ${s.losses} збиткових, ${s.be} в нуль`, "", "bt-k-trades"),
-      kpi("Winrate", s.win_rate == null ? "—" : `${num(s.win_rate, 1)}%`, s.wr_base === s.trades ? "частка прибуткових угод, беззбиткові враховано" : `прибуткові з ${s.wr_base} угод, без ${s.be} беззбиткових`, "", "bt-k-winrate"),
-      kpi("Результат", `${sg(s.total_r)} R`, s.return_pct != null ? `≈ ${sg(s.return_pct)}% рахунку при ризику ${num(s.risk_pct)}% на угоду` : "сума результатів усіх угод", cls(s.total_r), "bt-k-total"),
-      kpi("Середній R", `${sg(s.avg_r)} R`, "очікування на одну угоду", cls(s.avg_r), "bt-k-avg"),
-      kpi("Profit factor", pf == null ? "—" : num(pf), pf == null ? (s.wins ? "немає збиткових угод" : "потрібні прибуткові й збиткові") : "сума виграшів ÷ сума збитків", "", "bt-k-pf"),
-      kpi("Макс. просадка", s.max_drawdown_r ? `−${num(s.max_drawdown_r)} R` : "0 R", s.max_drawdown_pct ? `≈ −${num(s.max_drawdown_pct)}% рахунку` : "від піку кривої результату", s.max_drawdown_r ? "neg" : "", "bt-k-dd"),
-      kpi("Серії", `${s.win_streak} / ${s.loss_streak}`, "найдовші: прибуткових / збиткових поспіль", "", "bt-k-streak"),
-      kpi("Виграш / збиток", `${sg(s.avg_win_r)} / ${sg(s.avg_loss_r)}`, `середні в R${s.payoff != null ? `, співвідношення ${num(s.payoff)}` : ""}. Краща угода ${sg(s.best_r)}, гірша ${sg(s.worst_r)}`, "", "bt-k-avgwl"));
+    return el("div", { class: "jr-kpis is-top", id: "bt-kpis" },
+      JR.kpi("Результат", `${sg(s.total_r)} R`, s.return_pct != null ? `≈ ${sg(s.return_pct)}% рахунку при ризику ${num(s.risk_pct)}%` : "сума всіх угод", cls(s.total_r), "bt-k-total"),
+      JR.kpi("Winrate", s.win_rate == null ? "—" : `${num(s.win_rate, 1)}%`, s.wr_base === s.trades ? "беззбиткові враховано" : `прибуткові з ${s.wr_base} угод, без ${s.be} беззбиткових`, "", "bt-k-winrate"),
+      JR.kpi("Угод", String(s.trades), `${s.wins} прибуткових, ${s.losses} збиткових, ${s.be} в нуль`, "", "bt-k-trades"),
+      JR.kpi("Середня угода", `${sg(s.avg_r)} R`, "очікування на одну угоду", cls(s.avg_r), "bt-k-avg"),
+      JR.kpi("Профіт-фактор", pf == null ? "—" : num(pf), pf == null ? (s.wins ? "немає збиткових угод" : "потрібні прибуткові й збиткові") : "сума виграшів ÷ сума збитків", "", "bt-k-pf"),
+      JR.kpi("Макс. просадка", s.max_drawdown_r ? `−${num(s.max_drawdown_r)} R` : "0 R", s.max_drawdown_pct ? `≈ −${num(s.max_drawdown_pct)}% рахунку` : "від піку кривої", s.max_drawdown_r ? "neg" : "", "bt-k-dd"),
+      JR.kpi("Серії поспіль", `${s.win_streak} / ${s.loss_streak}`, "прибуткових / збиткових", "", "bt-k-streak"),
+      JR.kpi("Виграш / збиток", `${sg(s.avg_win_r)} / ${sg(s.avg_loss_r)}`, `середні в R${s.payoff != null ? `, співвідношення ${num(s.payoff)}` : ""}. Краща ${sg(s.best_r)}, гірша ${sg(s.worst_r)}`, "", "bt-k-avgwl"));
   }
 
   // ---------------------------------------------------------------- крива результату
-  const svgEl = (tag, attrs) => {
-    const n = document.createElementNS(SVG_NS, tag);
-    for (const [k, v] of Object.entries(attrs || {})) if (v != null) n.setAttribute(k, String(v));
-    return n;
-  };
   function equity(st) {
-    const pts = st.equity;
-    const wrap = el("div", { class: "jr-chart", role: "img", "aria-label": `Крива результату, ${pts.length} угод, підсумок ${sg(pts[pts.length - 1].r)} R` });
-    const tip = el("div", { class: "jr-tip", hidden: true });
-    wrap.append(tip);
-    const draw = () => {
-      wrap.querySelectorAll("svg").forEach((x) => x.remove());
-      const W = Math.max(280, wrap.clientWidth), H = W < 520 ? 200 : 260;
-      const pad = { l: 52, r: 12, t: 12, b: 24 };
-      const ys = [0, ...pts.map((p) => p.r)];
-      let lo = Math.min(...ys), hi = Math.max(...ys);
-      if (hi === lo) { hi += 1; lo -= 1; }
-      const span = hi - lo; lo -= span * 0.06; hi += span * 0.06;
-      const x = (i) => pad.l + (pts.length === 1 ? (W - pad.l - pad.r) / 2 : (i / (pts.length - 1)) * (W - pad.l - pad.r));
-      const y = (v) => pad.t + (1 - (v - lo) / (hi - lo)) * (H - pad.t - pad.b);
-      const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, "aria-hidden": "true" });
-      for (let g = 0; g <= 4; g++) {
-        const v = lo + ((hi - lo) * g) / 4, yy = y(v);
-        svg.append(svgEl("line", { x1: pad.l, x2: W - pad.r, y1: yy, y2: yy, class: "jr-grid" }));
-        const t = svgEl("text", { x: pad.l - 8, y: yy + 4, "text-anchor": "end", class: "jr-axis" }); t.textContent = fmt.num(v, hi - lo < 10 ? 2 : 0); svg.append(t);
-      }
-      svg.append(svgEl("line", { x1: pad.l, x2: W - pad.r, y1: y(0), y2: y(0), class: "jr-zero" }));
-      const line = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(p.r).toFixed(1)}`).join(" ");
-      const last = pts[pts.length - 1].r;
-      svg.append(svgEl("path", { d: `${line} L${x(pts.length - 1).toFixed(1)} ${y(0).toFixed(1)} L${x(0).toFixed(1)} ${y(0).toFixed(1)} Z`, class: "jr-area " + (last >= 0 ? "is-pos" : "is-neg") }));
-      svg.append(svgEl("path", { d: line, class: "jr-line " + (last >= 0 ? "is-pos" : "is-neg"), fill: "none" }));
-      const left = svgEl("text", { x: pad.l, y: H - 6, class: "jr-axis" }); left.textContent = pts[0].day ? fmt.dateTime(pts[0].day) : "угода 1"; svg.append(left);
-      const right = svgEl("text", { x: W - pad.r, y: H - 6, "text-anchor": "end", class: "jr-axis" }); right.textContent = pts[pts.length - 1].day ? fmt.dateTime(pts[pts.length - 1].day) : `угода ${pts.length}`; svg.append(right);
-      const dot = svgEl("circle", { r: 4, class: "jr-dot" }); dot.style.display = "none"; svg.append(dot);
-      svg.addEventListener("pointermove", (ev) => {
-        const r = svg.getBoundingClientRect(), px = ev.clientX - r.left;
-        const i = Math.max(0, Math.min(pts.length - 1, Math.round(((px - pad.l) / (W - pad.l - pad.r)) * (pts.length - 1))));
-        const p = pts[i];
-        dot.style.display = ""; dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(p.r));
-        tip.hidden = false; tip.textContent = `Угода ${p.n}${p.day ? ", " + fmt.dateTime(p.day) : ""}: ${sg(p.v, 3)} R, разом ${sg(p.r)} R`;
-        tip.style.left = Math.min(Math.max(x(i) - 80, 0), W - 220) + "px"; tip.style.top = Math.max(y(p.r) - 38, 0) + "px";
-      });
-      svg.addEventListener("pointerleave", () => { tip.hidden = true; dot.style.display = "none"; });
-      wrap.prepend(svg);
-    };
-    requestAnimationFrame(draw);
-    if (window.ResizeObserver) { let w = 0; resizeObs = new ResizeObserver(() => { if (wrap.clientWidth !== w) { w = wrap.clientWidth; draw(); } }); resizeObs.observe(wrap); }
-    return wrap;
+    const p = st.equity, a = p[0], z = p[p.length - 1];
+    return JR.chart(p.map((x) => ({ v: x.r, tip: `Угода ${x.n}${x.day ? ", " + fmt.dateTime(x.day) : ""}: ${sg(x.v, 3)} R, разом ${sg(x.r)} R` })),
+      { left: a.day ? fmt.dateTime(a.day) : "Угода 1", right: z.day ? fmt.dateTime(z.day) : `Угода ${p.length}`, label: `Крива результату, угод ${p.length}, підсумок ${sg(z.r)} R` });
   }
 
   // ---------------------------------------------------------------- розбивки
   function breakdownCard(st) {
     const labels = window.JL.bt.BREAKDOWNS;
-    const seg = el("div", { class: "jr-seg", role: "radiogroup", "aria-label": "Розбивка за" },
-      Object.entries(labels).map(([v, t]) => el("label", null,
-        el("input", { type: "radio", name: "bt-by", value: v, checked: by === v, onchange: () => { by = v; lsSet(BY_KEY, v); paint(); } }),
-        el("span", { text: t }))));
+    const seg = JR.seg("bt-by", "Розбивка за", Object.entries(labels), by, (v) => { by = v; lsSet(BY_KEY, v); paint(); });
     const body = el("div", { id: "bt-by-body" });
     const paint = () => {
       const rows = st.breakdowns[by];
@@ -206,18 +139,12 @@
         body.replaceChildren(el("p", { class: "jr-dim", id: "bt-by-empty", text: by === "month" ? "Вкажи дати угод, щоб бачити розбивку за місяцями." : `Заповнюй поле «${labels[by]}» в угодах, щоб бачити розбивку.` }));
         return;
       }
-      body.replaceChildren(el("div", { class: "jr-table-wrap" }, el("table", { class: "jr-table jr-table-static", id: "bt-by-table" },
-        el("thead", null, el("tr", null, [labels[by], "Угод", "Winrate", "Результат, R", "Середній R", "Profit factor"].map((h) => el("th", { scope: "col", text: h })))),
-        el("tbody", null, rows.map((r) => el("tr", null,
-          el("th", { scope: "row", text: r.label }),
-          el("td", { "data-label": "Угод", class: "jr-num", text: String(r.trades) }),
-          el("td", { "data-label": "Winrate", class: "jr-num", text: r.win_rate == null ? "—" : `${num(r.win_rate, 1)}%` }),
-          el("td", { "data-label": "Результат, R", class: "jr-num " + cls(r.total_r), text: sg(r.total_r) }),
-          el("td", { "data-label": "Середній R", class: "jr-num " + cls(r.avg_r), text: sg(r.avg_r) }),
-          el("td", { "data-label": "Profit factor", class: "jr-num", text: r.profit_factor == null ? "—" : num(r.profit_factor) })))))));
+      body.replaceChildren(JR.bars(rows.map((r) => ({ name: r.label, value: r.total_r, text: `${sg(r.total_r)} R`,
+        sub: `${JR.plural(r.trades, "угода", "угоди", "угод")}${r.win_rate == null ? "" : `, winrate ${num(r.win_rate, 1)}%`}`,
+        sub2: `середня ${sg(r.avg_r)} R${r.profit_factor == null ? "" : `, профіт-фактор ${num(r.profit_factor)}`}` })), { id: "bt-by-bars" }));
     };
     paint();
-    return el("section", { class: "jr-card bt-card", id: "bt-breakdown", "aria-label": "Розбивки" }, el("div", { class: "jr-toolbar bt-card-bar" }, el("h3", { text: "Розбивка" }), seg), body);
+    return el("section", { class: "jr-block", id: "bt-breakdown", "aria-labelledby": "bt-by-h" }, el("div", { class: "jr-block-h" }, el("h2", { id: "bt-by-h", text: "Що дає результат" }), el("div", { class: "jr-segbox" }, seg)), body);
   }
 
   // ---------------------------------------------------------------- таблиця угод
@@ -226,30 +153,30 @@
     const sort = el("select", { id: "bt-sort", "aria-label": "Порядок угод", onchange: (ev) => { newestFirst = ev.target.value === "new"; lsSet(SORT_KEY, newestFirst ? "new" : "asc"); renderMain(); } },
       el("option", { value: "new", text: "Спочатку нові", selected: newestFirst }), el("option", { value: "asc", text: "Спочатку старі", selected: !newestFirst }));
     const open = (t) => tradeForm(t);
-    const head = el("tr", null, ["№", "Дата", "Інструмент", "Напрямок", "Сетап", "Результат, R", "Скріншоти", "Нотатка"].map((h) => el("th", { scope: "col", text: h })));
+    const cap = Math.min(5, Math.max(1, ...data.trades.map((t) => Math.abs(t.r))));
+    const anyNote = data.trades.some((t) => t.note);
+    const head = el("tr", null, [["c-n", "№"], ["c-dt", "Дата"], ["c-sy", "Інструмент"], ["c-su", "Сетап"], ["c-r", "Результат"], anyNote ? ["c-note", "Нотатка"] : null, ["c-tm", "Скріншоти"]].filter(Boolean).map(([c, h]) => el("th", { scope: "col", class: c, text: h })));
     const body = el("tbody", { id: "bt-list" });
     const more = el("div", { class: "jr-more" });
     const paintRows = () => {
       body.replaceChildren(...rows.slice(0, shown).map((t) => {
-        const tr = el("tr", { class: "jr-row", tabindex: "0", "data-id": String(t.id), role: "button", "aria-label": `Угода ${t.n}: ${sg(t.r, 3)} R. Відкрити для редагування`,
+        const bar = el("i", { class: cls(t.r) || "zero" }); bar.style.setProperty("--w", String(Math.min(Math.abs(t.r), t.r < 0 ? cap / 2 : cap) / cap));
+        return el("tr", { class: "jr-row", tabindex: "0", "data-id": String(t.id), role: "button", "aria-label": `Угода ${t.n}: ${sg(t.r, 3)} R. Відкрити для редагування`,
           onclick: () => open(t), onkeydown: (ev) => { if (ev.target === ev.currentTarget && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); open(t); } } },
-          el("td", { "data-label": "№", class: "jr-num jr-dim", text: String(t.n) }),
-          el("td", { "data-label": "Дата", class: "jr-num", text: t.date ? fmt.dateTime(t.date) : "—" }),
-          el("td", { "data-label": "Інструмент", text: t.symbol || "—" }),
-          el("td", { "data-label": "Напрямок" }, t.direction ? el("span", { class: "jr-pill " + (t.direction === "Лонг" ? "is-long" : "is-short"), text: t.direction }) : "—"),
-          el("td", { "data-label": "Сетап", text: t.setup || "—" }),
-          el("td", { "data-label": "Результат, R", class: "jr-num " + cls(t.r), text: sg(t.r, 3) }),
-          el("td", { "data-label": "Скріншоти", class: "bt-shots" }, t.shots ? el("button", { type: "button", class: "jr-btn is-quiet bt-shot", "aria-label": `Відкрити скріншоти угоди ${t.n}: ${t.shots}`, title: "Відкрити скріншоти", onclick: (ev) => { ev.stopPropagation(); showShots(t); } },
-            el("span", { "aria-hidden": "true", text: "📷" }), ` ${t.shots}`) : "—"),
-          el("td", { "data-label": "Нотатка", class: "bt-note", title: t.note || null, text: t.note || "—" }));
-        return tr;
+          el("td", { class: "c-n", text: String(t.n) }),
+          el("td", { class: "c-dt", text: t.date ? fmt.dateTime(t.date) : "—" }),
+          el("td", { class: "c-sy" }, el("b", { text: t.symbol || "—" }), t.direction ? [" ", JR.fields.dir(t.direction)] : null, el("small", { class: "jr-phone", text: [t.date ? fmt.dateTime(t.date) : null, t.setup].filter(Boolean).join(", ") })),
+          el("td", { class: "c-su", text: t.setup || "—" }),
+          el("td", { class: "c-r" }, el("span", { class: "jr-rb", "aria-hidden": "true" }, bar), el("strong", { class: "jr-num " + cls(t.r), text: `${sg(t.r, 3)} R` })),
+          anyNote ? el("td", { class: "c-note", title: t.note || null, text: t.note || "" }) : null,
+          el("td", { class: "c-tm" }, t.shots ? el("button", { type: "button", class: "jr-btn is-quiet bt-shot", "aria-label": `Відкрити скріншоти угоди ${t.n}: ${t.shots}`, title: "Відкрити скріншоти", onclick: (ev) => { ev.stopPropagation(); showShots(t); } }, JR.icon("image"), String(t.shots)) : ""));
       }));
       more.replaceChildren(rows.length > shown ? el("button", { type: "button", class: "jr-btn", id: "bt-more", text: `Показати ще (${Math.min(PAGE, rows.length - shown)} з ${rows.length - shown})`, onclick: () => { shown += PAGE; paintRows(); } }) : null);
     };
     paintRows();
-    return el("section", { class: "jr-card bt-card", id: "bt-trades", "aria-label": "Угоди колекції" },
-      el("div", { class: "jr-toolbar bt-card-bar" }, el("h3", { text: `Угоди (${rows.length})` }), sort),
-      el("div", { class: "jr-table-wrap" }, el("table", { class: "jr-table" }, el("thead", null, head), body)), more);
+    return el("section", { class: "jr-block", id: "bt-trades", "aria-labelledby": "bt-trades-h" },
+      el("div", { class: "jr-block-h" }, el("h2", { id: "bt-trades-h", text: `Угоди (${rows.length})` }), sort),
+      el("div", { class: "jr-table-wrap" }, el("table", { class: "jr-table bt-table" }, el("thead", null, head), body)), more);
   }
 
   async function showShots(t) {
@@ -274,7 +201,7 @@
     const date = el("input", { type: "date", id: "bt-f-date", value: start.date || "" });
     const symbol = el("input", { type: "text", id: "bt-f-symbol", value: start.symbol || "", maxlength: "20", list: "bt-dl-symbols", autocomplete: "off", placeholder: "Наприклад BTCUSDT" });
     const setup = el("input", { type: "text", id: "bt-f-setup", value: start.setup || "", maxlength: "40", list: "bt-dl-setups", autocomplete: "off", placeholder: "Наприклад Пробій діапазону" });
-    const dir = [["", "—"], ["Лонг", "Лонг"], ["Шорт", "Шорт"]].map(([v, t]) =>
+    const dir = [["", "—"], ["Лонг", "↑ Лонг"], ["Шорт", "↓ Шорт"]].map(([v, t]) =>
       el("label", { class: "jr-chip" }, el("input", { type: "radio", name: "bt-f-dir", value: v, checked: (start.direction || "") === v }), el("span", { text: t })));
     const r = el("input", { type: "text", id: "bt-f-r", inputmode: "decimal", autocomplete: "off", value: trade ? rText(trade.r) : "", placeholder: "Наприклад 2 або -1", "aria-describedby": "bt-r-hint" });
     const note = el("textarea", { id: "bt-f-note", rows: "2", maxlength: "500", placeholder: "Що було на графіку, чому така угода (необов'язково)" });
@@ -289,8 +216,7 @@
     };
     r.addEventListener("input", showHint); showHint();
     const quick = el("div", { class: "bt-quick", role: "group", "aria-label": "Швидкий результат" },
-      el("span", { class: "jr-dim", text: "Швидко:" }),
-      QUICK_R.map((q) => el("button", { type: "button", class: "jr-btn is-quiet bt-q", text: q > 0 ? `+${q}` : q < 0 ? `−${-q}` : "0", title: `${q} R`, onclick: () => { r.value = String(q); showHint(); r.focus(); } })));
+      QUICK_R.map((q) => el("button", { type: "button", class: "jr-choice bt-q", text: q > 0 ? `+${q}` : q < 0 ? `−${-q}` : "0", title: `${q} R`, onclick: () => { r.value = String(q); showHint(); r.focus(); } })));
 
     // скріншоти: та сама секція, що у записах журналу (перетягування, Ctrl+V, кнопка «Вставити», перегляд на весь екран), лише фото
     const pending = [], uploaded = [];
@@ -312,7 +238,7 @@
         done(false);
       };
       closeForm = askClose;
-      const form = el("form", { class: "jr-entry-form", novalidate: true, onsubmit: async (ev) => {
+      const form = el("form", { class: "jr-entry-form jr-sheet", novalidate: true, onsubmit: async (ev) => {
         ev.preventDefault();
         if (busy) return;
         err.hidden = true; status.textContent = "";
@@ -345,9 +271,9 @@
           status.textContent = `Додано. Усього угод у колекції: ${data.trades.length}. Вводь наступну.`; free(); r.focus();
         } else { JR.toast(trade ? "Угоду збережено" : "Угоду додано"); done(true); }
       } },
-        el("div", { class: "jr-dlg-head" }, el("h2", { id: "jr-dlg-title", text: trade ? `Угода ${trade.n}` : "Нова угода бектесту" }),
-          el("button", { type: "button", class: "jr-x", "aria-label": "Закрити", text: "×", onclick: () => askClose() })),
-        el("div", { class: "jr-grid" },
+        el("div", { class: "jr-dlg-head" }, el("h2", { id: "jr-dlg-title", tabindex: "-1", text: trade ? `Угода ${trade.n}` : "Нова угода бектесту" }),
+          JR.iconBtn("x", "Закрити", () => askClose(), { class: "jr-ib jr-x" })),
+        el("div", { class: "jr-sheet-b" }, el("div", { class: "jr-grid" },
           el("div", { class: "jr-field" }, el("label", { for: "bt-f-date", text: "Дата" }), date),
           el("div", { class: "jr-field" }, el("label", { for: "bt-f-symbol", text: "Інструмент" }), symbol),
           el("div", { class: "jr-field" }, el("span", { class: "jr-lbl", id: "bt-f-dir-l", text: "Напрямок" }), el("div", { class: "jr-chips", role: "radiogroup", "aria-labelledby": "bt-f-dir-l" }, dir)),
@@ -356,21 +282,22 @@
           el("div", { class: "jr-field is-wide" }, el("label", { for: "bt-f-note", text: "Нотатка" }), note)),
         el("datalist", { id: "bt-dl-symbols" }, symbols.map((s) => el("option", { value: s }))),
         el("datalist", { id: "bt-dl-setups" }, setups.map((s) => el("option", { value: s }))),
-        shots, err, status,
-        el("div", { class: "jr-actions" },
+        shots, err, status),
+        el("div", { class: "jr-actions jr-sheet-f" },
           trade ? el("button", { type: "button", class: "jr-btn is-danger-quiet", id: "bt-del-trade", text: "Видалити", onclick: async () => {
             const ok = await JR.confirm({ title: "Видалити угоду?", text: `Угода ${trade.n}: ${sg(trade.r, 3)} R${trade.shots || uploaded.length ? " і її скріншоти" : ""}. Це не можна скасувати.`, ok: "Видалити", danger: true });
             if (!ok) return;
             try { await JR.api.del(`/backtest-trades/${trade.id}`); await refresh(); JR.toast("Угоду видалено"); done(true); } catch (e) { JR.showError(err, e); }
           } }) : null,
           el("span", { class: "jr-spacer" }),
-          el("button", { type: "button", class: "jr-btn", text: "Скасувати", onclick: () => askClose() }),
+          el("button", { type: "button", class: "jr-btn is-quiet jr-not-narrow", text: "Скасувати", onclick: () => askClose() }),
           trade ? el("button", { type: "submit", class: "jr-btn is-primary", id: "bt-save-trade", text: "Зберегти" })
+            // перша в розмітці «Зберегти й додати ще»: її натискає Enter; на екрані вона справа (order у journal.css)
             : [el("button", { type: "submit", class: "jr-btn is-primary", id: "bt-save-next", "data-next": "1", text: "Зберегти й додати ще" }),
                el("button", { type: "submit", class: "jr-btn", id: "bt-save-trade", text: "Зберегти" })]));
-      (trade || memo || last ? r : symbol).setAttribute("data-autofocus", "1");
+      (JR.coarse() ? form.querySelector("h2") : trade || memo || last ? r : symbol).setAttribute("data-autofocus", "1");
       return form;
-    }, { cls: "is-wide", onEscape: () => closeForm() });
+    }, { cls: "is-sheet", onEscape: () => closeForm() });
     revoke();
     if (touched && !res) { try { await refresh(); } catch (e) { /* ок */ } }       // файли додавали або видаляли, але форму закрито без збереження
   }

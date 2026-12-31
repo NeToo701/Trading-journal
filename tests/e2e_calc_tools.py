@@ -47,7 +47,7 @@ def open_calc(pg):
 def tool(pg, tid):
     pg.click(f"#calc-side [data-tool={tid}]")
     pg.wait_for_selector(f"#calc-side [data-tool={tid}][aria-current=true]")
-    pg.wait_for_selector("#calc-h1")
+    pg.locator(f'#calc-h1:text-is("{TITLES[tid]}")').wait_for(timeout=3000)          # екран змінюється плавно, з наступного кадру
     eq(pg.locator("#calc-h1").inner_text(), TITLES[tid], f"заголовок {tid}")
 
 
@@ -374,23 +374,24 @@ def t_theme(env):
     def rgb(sel, prop="backgroundColor"):
         return pg.evaluate("""([s, p]) => getComputedStyle(document.querySelector(s))[p].match(/[\\d.]+/g).slice(0, 3).map(Number)""", [sel, prop])
     def set_theme(name):
-        pg.click(f"label:has(input[name=theme][value={name}])")
+        if pg.locator("#set-menu").is_hidden(): pg.click("#set-btn")
+        pg.click(f"label:has(input[name=theme][value={name}])"); pg.wait_for_timeout(150)
     tool(pg, "futures"); fill(pg, CASES["futures"][0]); pg.wait_for_selector("#cc-t-liq")
     eq([b.get_attribute("value") for b in pg.locator("#theme input").all()], ["system", "light", "dark", "blue"], "чотири режими теми")
     bar = lambda: pg.evaluate("document.querySelector('meta[name=theme-color]').content")
     # темна: нейтральна, без синього відтінку
     set_theme("dark")
     eq(pg.evaluate("document.documentElement.dataset.theme"), "dark", "data-theme=dark")
-    for sel in ("body", "#cc-result", "#cc-t-liq"):
-        c = rgb(sel); ok(max(c) < 60 and max(c) - min(c) <= 6, f"темна тема {sel}: нейтральний сірий {c}")
+    for sel in ("body", ".cc-form .jr-seg", ".cc-form input[type=text]"):
+        c = rgb(sel); ok(max(c) < 60 and max(c) - min(c) <= 7, f"темна тема {sel}: нейтральний сірий {c}")
     c = rgb("body", "color"); ok(min(c) > 200 and max(c) - min(c) <= 8, f"текст у темній темі світлий і нейтральний {c}")
-    eq(bar(), "#0f1012", "theme-color для темної")
+    eq(bar(), "#121316", "theme-color для темної")
     # синя: колишня темна, з синім відтінком
     set_theme("blue")
     eq(pg.evaluate("document.documentElement.dataset.theme"), "blue", "data-theme=blue")
-    for sel in ("body", "#cc-result", "#cc-t-liq"):
-        c = rgb(sel); ok(max(c) < 60 and c[2] - c[0] >= 12, f"синя тема {sel}: синій відтінок {c}")
-    eq(bar(), "#0b1424", "theme-color для синьої")
+    for sel in ("body", ".cc-form .jr-seg", "#cc-big"):
+        c = rgb(sel); ok(max(c) < 125 and c[2] - c[0] >= 12, f"синя тема {sel}: синій відтінок {c}")
+    eq(bar(), "#0d1729", "theme-color для синьої")
     # вибір запам'ятовується
     pg.reload(); pg.wait_for_selector("#calc-shell:not([hidden])")
     eq(pg.evaluate("document.documentElement.dataset.theme"), "blue", "синя тема збереглась після перезавантаження")
@@ -398,11 +399,11 @@ def t_theme(env):
     # світла
     set_theme("light")
     ok(min(rgb("body")) > 200, f"світла тема світла {rgb('body')}")
-    eq(bar(), "#eef2f8", "theme-color для світлої")
+    eq(bar(), "#ffffff", "theme-color для світлої")
     # системна при темній ОС дає нейтральну темну, при світлій світлу
     pg.emulate_media(color_scheme="dark"); set_theme("system")
     c = rgb("body"); ok(max(c) < 60 and max(c) - min(c) <= 6, f"системна при темній ОС це нейтральна темна {c}")
-    eq(bar(), "#0f1012", "theme-color у системній темній")
+    eq(bar(), "#121316", "theme-color у системній темній")
     pg.emulate_media(color_scheme="light"); pg.wait_for_timeout(100)
     ok(min(rgb("body")) > 200, "системна при світлій ОС світла")
     no_errors(pg)

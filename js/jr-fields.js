@@ -70,7 +70,7 @@
   F.input = function (f, value, ctx) {
     const id = "jr-f-" + f.key + (ctx && ctx.suffix ? "-" + ctx.suffix : "");      // suffix: однакові поля в багатьох картках розбору мають різні id
     const wrap = (inner, cls) => el("div", { class: "jr-field " + (cls || ""), "data-key": f.key }, ...inner);
-    const hintText = f.key === "setup" ? "Починай вводити: з'являться раніше використані назви. Нова назва збережеться сама." : f.hint;
+    const hintText = f.key === "setup" ? "Починай вводити: з'являться раніше використані назви. Нова назва збережеться сама." : f.key === "symbol" ? null : f.hint;
     const hint = hintText ? el("small", { id: id + "-hint", text: hintText }) : null;
     const t = f.type;
     if (t === "text" || t === "link") {
@@ -78,7 +78,7 @@
                                 placeholder: t === "link" ? "https://" : (f.key === "symbol" ? (f.hint || "") : f.key === "setup" ? "Назва сетапу" : null),
                                 list: f.key === "symbol" ? "jr-symbols" : f.key === "setup" ? "jr-setups" : null });
       if (t === "link") inp.maxLength = 500;
-      return { node: wrap([labelRow(f, id), inp, hint]), get: () => inp.value.trim() || null, input: inp };
+      return { node: wrap([labelRow(f, id), inp, hint], f.key === "setup" ? "is-wide" : ""), get: () => inp.value.trim() || null, input: inp };
     }
     if (t === "longtext") {
       const ta = el("textarea", { id, rows: "5", maxlength: "5000", text: value || "" });
@@ -90,11 +90,20 @@
     }
     if (t === "date" || t === "datetime") {
       const inp = el("input", { id, type: t === "date" ? "date" : "datetime-local", value: value || "" });
-      return { node: wrap([labelRow(f, id), inp, hint]), get: () => inp.value || null, input: inp };
+      return { node: wrap([labelRow(f, id), inp, hint], t === "datetime" ? "is-dt" : ""), get: () => inp.value || null, input: inp };
     }
     if (t === "select") {
       const opts = f.options.slice();
       if (value && !opts.includes(value)) opts.push(value);               // старе значення, якого вже немає в списку, не губимо
+      if (opts.length && opts.length <= 6) {                               // короткий список: кнопки, видно всі варіанти одразу
+        let cur = value || null;
+        const box = el("div", { id, class: "jr-choices", role: "radiogroup", "aria-labelledby": id + "-l", tabindex: "-1" });
+        const btns = opts.map((o) => el("button", { type: "button", class: "jr-choice", role: "radio", "data-value": o, text: f.key === "direction" ? `${o === "Лонг" ? "↑" : "↓"} ${o}` : o,
+          onclick: () => { cur = cur === o ? null : o; paint(); box.dispatchEvent(new Event("change", { bubbles: true })); } }));
+        const paint = () => btns.forEach((b) => b.setAttribute("aria-checked", String(b.dataset.value === cur)));
+        paint(); box.append(...btns);
+        return { node: wrap([labelRow(f, id, true), box, hint], opts.join("").length > 26 ? "is-wide" : ""), get: () => cur, input: box };
+      }
       const sel = el("select", { id }, el("option", { value: "", text: "—" }), opts.map((o) => el("option", { value: o, selected: o === value, text: o })));
       return { node: wrap([labelRow(f, id), sel, hint]), get: () => sel.value || null, input: sel };
     }
@@ -120,6 +129,13 @@
     return { node: el("div"), get: () => null };
   };
 
+  /** Напрямок: стрілка й слово нейтрального кольору. Зелений і червоний у журналі означають лише результат. */
+  F.dir = function (value, word) {
+    if (!value) return el("span", { class: "jr-dim", text: "—" });
+    return el("span", { class: "jr-dir", title: value }, el("span", { class: "jr-arr", "aria-hidden": word ? "true" : null, "aria-label": word ? null : value, role: word ? null : "img", text: value === "Лонг" ? "↑" : value === "Шорт" ? "↓" : "•" }), word ? ` ${value}` : null);
+  };
+  const OUT_CLS = { "Тейк-профіт": "is-win", "Прибуток": "is-win", "Стоп-лос": "is-loss", "Збиток": "is-loss", "Беззбиток": "is-be", "Закрито вручну": "is-be", "Відкрита": "is-open" };
+
   // ---------------------------------------------------------------- відображення
   F.display = function (f, value, ctx) {
     if (value == null || value === "" || (Array.isArray(value) && !value.length)) return el("span", { class: "jr-dim", text: "—" });
@@ -139,8 +155,8 @@
       case "link": if (!/^https?:\/\//i.test(value)) return document.createTextNode(String(value));
         return el("a", { href: value, target: "_blank", rel: "noopener noreferrer nofollow", text: "відкрити" });
       case "select":
-        if (f.key === "outcome") return el("span", { class: "jr-pill " + ({ "Тейк-профіт": "is-win", "Прибуток": "is-win", "Стоп-лос": "is-loss", "Збиток": "is-loss", "Беззбиток": "is-be", "Закрито вручну": "is-be", "Відкрита": "is-open" }[value] || ""), text: value });
-        if (f.key === "direction") return el("span", { class: "jr-pill " + (value === "Лонг" ? "is-long" : "is-short"), text: value });
+        if (f.key === "outcome") return el("span", { class: "jr-pill " + (OUT_CLS[value] || ""), text: value });
+        if (f.key === "direction") return F.dir(value, true);
         return document.createTextNode(value);
       default: return document.createTextNode(String(value));
     }

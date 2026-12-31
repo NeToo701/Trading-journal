@@ -5,7 +5,7 @@
   var KEY = "analyst.theme.v1";
   var root = document.documentElement;
   var VALID = ["system", "light", "dark", "blue"];
-  var BAR = { light: "#eef2f8", dark: "#0f1012", blue: "#0b1424" };
+  var BAR = { light: "#ffffff", dark: "#121316", blue: "#0d1729" };
 
   function read() {
     try { var v = localStorage.getItem(KEY); return VALID.indexOf(v) >= 0 ? v : "system"; } catch (e) { return "system"; }

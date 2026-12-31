@@ -10,7 +10,7 @@
   const MONTHS = ["Січень", "Лютий", "Березень", "Квітень", "Травень", "Червень", "Липень", "Серпень", "Вересень", "Жовтень", "Листопад", "Грудень"];
 
   const R = (JR.review = {});
-  let month = null, mode = "loss", seq = 0, months = [];
+  let month = null, mode = "loss", seq = 0, months = [], pos = 0;       // pos: яку угоду місяця розбираємо зараз
   let lastCtx = null;                       // {summary, rows, fields}: те, на чому рахується статистика (для перегляду формул у редакторі)
   const timers = new Map();
 
@@ -21,8 +21,10 @@
   const lastDay = (m) => `${m}-${pad(new Date(Number(m.slice(0, 4)), Number(m.slice(5)), 0).getDate())}`;
   const field = (key) => state.fields.find((f) => f.key === key);
 
-  R.reset = () => { month = null; months = []; seq++; lastCtx = null; };
+  R.reset = () => { month = null; months = []; seq++; lastCtx = null; pos = 0; };
   R.context = () => lastCtx;
+  /** Перерахувати відкритий розбір після зміни записів. */
+  R.refresh = () => { const b = $("#jr-rv-body"); if (b) paint(b.parentNode); };
   R.monthLabel = monthLabel;
 
   /* Значення статистики для показу. f = {fmt, dec, sign} з JL.reviewCfg.metricFmt. */
@@ -37,7 +39,7 @@
   };
 
   R.render = async function (root) {
-    root.replaceChildren(el("p", { class: "jr-dim", text: "Завантажую розбір…" }));
+    root.replaceChildren(el("p", { class: "jr-dim", text: "Відкриваю розбір…" }));
     const j = JR.currentJournal();
     const my = ++seq;
     try {
@@ -53,22 +55,17 @@
     const j = JR.currentJournal();
     const my = ++seq;
     const known = months.includes(month) ? months : [...months, month].sort();
+    const go = (m) => { month = m; pos = 0; paint(root); };
     const select = el("select", { id: "jr-rv-month", "aria-label": "Місяць" }, known.slice().reverse().map((m) => el("option", { value: m, selected: m === month, text: monthLabel(m) })));
-    select.addEventListener("change", () => { month = select.value; paint(root); });
-    const seg = el("div", { class: "jr-seg", role: "radiogroup", "aria-label": "Які угоди розбирати" },
-      [["loss", "Збиткові"], ["all", "Усі угоди"]].map(([v, t]) => el("label", null,
-        el("input", { type: "radio", name: "jr-rv-mode", value: v, checked: mode === v, onchange: () => { mode = v; paint(root); } }), el("span", { text: t }))));
-    const body = el("div", { id: "jr-rv-body", "aria-live": "polite" }, el("p", { class: "jr-dim", text: "Завантажую…" }));
+    select.addEventListener("change", () => go(select.value));
+    // поки рахується новий місяць, на екрані лишається попередній вміст, щоб сторінка не блимала
+    const body = $("#jr-rv-body", root) || el("div", { id: "jr-rv-body" }, el("p", { class: "jr-dim", text: "Рахую…" }));
     root.replaceChildren(
       el("div", { class: "jr-toolbar jr-rv-bar" },
-        el("button", { type: "button", class: "jr-btn", "aria-label": "Попередній місяць", text: "←", onclick: () => { month = shift(month, -1); paint(root); } }),
-        select,
-        el("button", { type: "button", class: "jr-btn", "aria-label": "Наступний місяць", text: "→", onclick: () => { month = shift(month, 1); paint(root); } }),
-        seg,
+        JR.iconBtn("left", "Попередній місяць", () => go(shift(month, -1))), select, JR.iconBtn("right", "Наступний місяць", () => go(shift(month, 1))),
         el("span", { class: "jr-spacer" }),
-        el("button", { type: "button", class: "jr-btn", id: "jr-rv-cfg", text: "Налаштувати розбір", title: "Блоки, статистика, формули, поля й питання по угоді",
-          onclick: async () => { if (await JR.reviewCfg.edit()) paint(root); } })),
-      el("p", { class: "jr-note", text: "Розбір схожий на сторінку місяця в Notion: підсумок, потім кожна угода з питаннями. Відповіді пишуться прямо в записи журналу й зберігаються самі. Що саме показувати, задається кнопкою «Налаштувати розбір»." }),
+        el("button", { type: "button", class: "jr-btn is-quiet", id: "jr-rv-cfg", title: "Блоки, статистика, формули, поля й питання по угоді",
+          onclick: async () => { if (await JR.reviewCfg.edit()) paint(root); } }, el("span", { text: "Налаштувати" }), el("span", { class: "jr-not-narrow", text: "розбір" }))),
       body);
     (async () => {
       try {
@@ -90,7 +87,7 @@
         const builders = {
           summary: () => summary(stats, j, cfg, rows),
           mistakes: () => mistakes(stats),
-          positions: () => positions(entries, j, cfg),
+          positions: () => positions(entries, j, cfg, root),
           conclusion: () => conclusion(review, cfg),
         };
         const shown = cfg.blocks.filter((b) => b.visible).map((b) => builders[b.id]());
@@ -109,32 +106,55 @@
     const items = cfg.metrics.filter((m) => m.visible).map((m) => {
       const r = window.JL.reviewCfg.evalMetric(m, s, agg, state.fields);
       const f = window.JL.reviewCfg.metricFmt(m);
-      return el("div", { class: "jr-rv-sum-i", title: r.error || null },
+      return el("div", { class: "jr-kpi jr-rv-sum-i", title: r.error || null },
         el("span", { class: "jr-kpi-l", text: window.JL.reviewCfg.metricLabel(m, j.currency) }),
         el("strong", { class: "jr-kpi-v " + (f.sign && r.value != null ? fmt.sign(r.value) : ""), text: r.error ? "—" : R.fmtMetric(r.value, f, j.currency) }),
         r.error ? el("span", { class: "jr-kpi-h is-bad", text: "Помилка у формулі" }) : null);
     });
-    return el("section", { class: "jr-card jr-rv-sum", "aria-label": "Підсумок місяця" },
+    return el("section", { class: "jr-kpis jr-rv-sum", "aria-label": "Підсумок місяця" },
       ...(items.length ? items : [el("p", { class: "jr-dim", text: "Жодну статистику не вибрано. Увімкни потрібну в «Налаштувати розбір»." })]));
   }
 
   function mistakes(st) {
     const rows = (st.by_mistake || []).slice().sort((a, b) => b.trades - a.trades);
     const losses = st.summary.losses;
-    return el("section", { class: "jr-card", "aria-labelledby": "jr-rv-mis-h" },
-      el("h3", { id: "jr-rv-mis-h", text: "Ключові помилки місяця" }),
+    return el("section", { class: "jr-block", "aria-labelledby": "jr-rv-mis-h" },
+      el("h2", { id: "jr-rv-mis-h", text: "Ключові помилки місяця" }),
       rows.length ? el("ul", { class: "jr-rv-mis" }, rows.map((r) => {
-        const bar = el("span", { class: "jr-rv-misbar" }); bar.style.width = Math.max(4, Math.round((r.trades / rows[0].trades) * 100)) + "%";
+        const bar = el("i"); bar.style.width = Math.max(4, Math.round((r.trades / rows[0].trades) * 100)) + "%";
         return el("li", null, el("span", { class: "jr-rv-misname", text: r.name }), el("span", { class: "jr-rv-misbox", "aria-hidden": "true" }, bar),
           el("span", { class: "jr-rv-miscnt", text: `${r.trades}${losses ? ` з ${st.summary.trades}` : ""}` }));
-      })) : el("p", { class: "jr-dim", text: "Помилки ще не відмічені. Відмічай їх у картках угод нижче." }));
+      })) : el("p", { class: "jr-dim", text: "Помилки ще не відмічені. Відмічай їх в угодах нижче." }));
   }
 
   // ---------------------------------------------------------------- угоди
-  function positions(entries, j, cfg) {
-    const head = el("h3", { id: "jr-rv-pos-h", text: mode === "loss" ? "Збиткові угоди" : "Усі угоди" });
-    if (!entries.length) return el("section", { class: "jr-card" }, head, el("p", { class: "jr-dim", text: mode === "loss" ? "У цьому місяці немає збиткових угод. Можна обрати «Усі угоди»." : "У цьому місяці немає записів." }));
-    return el("section", { class: "jr-rv-list", "aria-labelledby": "jr-rv-pos-h" }, head, entries.map((e, i) => position(e, i + 1, j, cfg)));
+  /* Угоди місяця по одній: смужка показує, скільки вже пройдено, ліворуч скріншоти, праворуч питання. */
+  function positions(entries, j, cfg, root) {
+    const head = el("div", { class: "jr-block-h" }, el("h2", { id: "jr-rv-pos-h", text: "Угоди місяця" }),
+      JR.seg("jr-rv-mode", "Які угоди розбирати", [["loss", "Збиткові"], ["all", "Усі угоди"]], mode, (v) => { mode = v; pos = 0; paint(root); }));
+    const sec = el("section", { class: "jr-block jr-rv-list", "aria-labelledby": "jr-rv-pos-h" }, head);
+    if (!entries.length) { sec.append(el("p", { class: "jr-dim", text: mode === "loss" ? "У цьому місяці немає збиткових угод. Можна обрати «Усі угоди»." : "У цьому місяці немає записів." })); return sec; }
+    const n = entries.length, host = el("div", { class: "jr-rv-host" }), prog = el("div", { class: "jr-prog", "aria-hidden": "true" }, entries.map(() => el("i")));
+    const label = el("h3", { id: "jr-rv-n", tabindex: "-1" });
+    const prev = JR.iconBtn("left", "Попередня угода", () => go(pos - 1), { id: "jr-rv-prev" }), next = JR.iconBtn("right", "Наступна угода", () => go(pos + 1), { id: "jr-rv-next" });
+    pos = Math.max(0, Math.min(pos, n - 1));
+    const go = (i, first) => {
+      const back = i < pos; pos = Math.max(0, Math.min(n - 1, i));
+      [...prog.children].forEach((x, k) => x.classList.toggle("is-on", k <= pos));
+      prev.disabled = pos === 0; next.disabled = pos === n - 1;
+      label.textContent = `${mode === "loss" ? "Збиткова" : "Угода"} ${pos + 1} з ${n}`;
+      const last = pos === n - 1;
+      const nextBtn = el("button", { type: "button", class: "jr-btn is-primary", id: "jr-rv-go", text: last ? "До висновку місяця" : "Наступна угода", onclick: () => {
+        if (!last) { go(pos + 1); label.focus({ preventScroll: true }); sec.scrollIntoView({ block: "start", behavior: JR.reduced() ? "auto" : "smooth" }); return; }
+        const c = $("#jr-rv-con"); if (c) c.scrollIntoView({ block: "start", behavior: JR.reduced() ? "auto" : "smooth" });
+      } });
+      const card = position(entries[pos], j, cfg, root, last && !cfg.blocks.some((b) => b.id === "conclusion" && b.visible) ? null : nextBtn);
+      if (!first) card.classList.add(back ? "is-back" : "is-fwd");
+      host.replaceChildren(card);
+    };
+    go(pos, true);
+    sec.append(prog, el("div", { class: "jr-rv-nav" }, label, prev, next), host);
+    return sec;
   }
 
   function chips(f, value, onPick) {
@@ -182,7 +202,9 @@
     return inp.node;
   }
 
-  function position(entry, n, j, cfg) {
+  R.question = question;
+
+  function position(entry, j, cfg, root, nextBtn) {
     const d = entry.data;
     const status = el("span", { class: "jr-rv-status", role: "status" });
     const save = (changes) => {
@@ -195,26 +217,22 @@
       }, 700));
     };
     const imgs = entry.media.filter((m) => m.mime.startsWith("image/") || m.mime.startsWith("video/"));
-    const gallery = imgs.length ? el("div", { class: "jr-rv-shots" }, imgs.map((m) => {
-      const url = m.url;
-      return el("button", { type: "button", class: "jr-rv-shot", "aria-label": `Відкрити ${m.name}`, onclick: () => JR.entries.lightbox(imgs, m.id) },
-        m.mime.startsWith("video/") ? el("video", { src: url + "#t=0.1", preload: "metadata", muted: true, "aria-hidden": "true" }) : el("img", { src: url, alt: m.name, loading: "lazy" }));
-    })) : el("p", { class: "jr-dim", text: "Скріншотів немає. Додай їх у записі, щоб розбирати угоду візуально." });
+    const shot = (m) => el("button", { type: "button", class: "jr-rv-shot", "aria-label": `Відкрити ${m.name}`, onclick: () => JR.entries.lightbox(imgs, m.id) },
+      m.mime.startsWith("video/") ? el("video", { src: m.url + "#t=0.1", preload: "metadata", muted: true, "aria-hidden": "true" }) : el("img", { src: m.url, alt: m.name }));
+    const gallery = imgs.length ? el("div", { class: "jr-rv-shots" + (imgs.length > 1 ? " is-many" : "") }, imgs.map(shot))
+      : el("div", { class: "jr-rv-noshot" }, JR.icon("image"), el("p", { text: "Скріншота немає. Додай його в запис, щоб розбирати угоду візуально." }));
     const r = d.r != null ? d.r : JR.fields.calcR(d);
-    const facts = [
-      d.symbol, d.direction, d.setup, Array.isArray(d.timeframe) ? d.timeframe.join(", ") : d.timeframe,
-      d.pct != null ? `${fmt.signed(d.pct, 4)}%` : null, d.pnl != null ? `${fmt.signed(d.pnl)} ${j.currency}` : null, r != null ? `${fmt.signed(r)} R` : null,
-    ].filter(Boolean);
-    const sumLine = el("summary", { class: "jr-rv-sumline" },
-      el("strong", { text: `Позиція №${n}` }), el("span", { class: "jr-rv-when", text: fmt.dateTime(d.opened_at) }), el("span", { class: "jr-rv-facts", text: facts.join(" · ") }));
+    const res = [r != null ? [r, `${fmt.signed(r)} R`] : null, d.pnl != null ? [d.pnl, `${fmt.signed(d.pnl)} ${j.currency}`] : null, d.pct != null ? [d.pct, `${fmt.signed(d.pct, 4)}%`] : null].filter(Boolean);
+    const about = [d.setup, Array.isArray(d.timeframe) ? d.timeframe.join(", ") : d.timeframe].filter(Boolean).join(", ");
     const qs = cfg.pos_fields.filter((p) => p.visible).map((p) => field(p.key)).filter((f) => f && f.type !== "media").map((f) => question(f, entry, d, save));
-    const card = el("details", { class: "jr-rv-pos", open: n === 1 ? true : null }, sumLine,
-      el("div", { class: "jr-rv-posbody" },
-        gallery,
-        el("div", { class: "jr-rv-qs" }, ...qs),
-        el("div", { class: "jr-rv-foot" }, status, el("span", { class: "jr-spacer" }),
-          el("button", { type: "button", class: "jr-btn is-quiet", text: "Відкрити запис повністю", onclick: async () => { await JR.entries.edit(entry.id); const root = $("#jr-panel"); if (root && $("#jr-rv-body")) paint(root); } }))));
-    return card;
+    return el("div", { class: "jr-rv-pos", "data-id": String(entry.id) },
+      el("div", { class: "jr-rv-l" }, gallery,
+        el("p", { class: "jr-rv-facts" }, el("b", { text: d.symbol || "Без назви" }), d.direction ? [" ", JR.fields.dir(d.direction, true)] : null, el("span", { class: "jr-rv-when", text: fmt.dateTime(d.opened_at) }), res.length ? el("strong", { class: "jr-num " + fmt.sign(res[0][0]), text: res[0][1] }) : null,
+          res.length > 1 ? el("span", { class: "jr-dim", text: res.slice(1).map((x) => x[1]).join(", ") }) : null),
+        about ? el("p", { class: "jr-dim", text: about }) : null,
+        el("button", { type: "button", class: "jr-btn is-quiet jr-rv-open", text: "Відкрити запис повністю", onclick: () => JR.entries.edit(entry.id) })),
+      el("div", { class: "jr-rv-qs" }, qs.length ? qs : el("p", { class: "jr-dim", text: "Питань не вибрано. Додай їх у «Налаштувати розбір»." }),
+        el("div", { class: "jr-rv-foot" }, nextBtn, status)));
   }
 
   // ---------------------------------------------------------------- висновок місяця
@@ -245,7 +263,7 @@
       inp.node.classList.add("jr-rv-mf"); inp.node.classList.toggle("is-wide", !!f.wide);
       return inp.node;
     });
-    return el("section", { class: "jr-card", "aria-labelledby": "jr-rv-con-h" }, el("h3", { id: "jr-rv-con-h", text: `Висновок: ${monthLabel(month).toLowerCase()}` }),
+    return el("section", { class: "jr-block", id: "jr-rv-con", "aria-labelledby": "jr-rv-con-h" }, el("h2", { id: "jr-rv-con-h", text: `Висновок: ${monthLabel(month).toLowerCase()}` }),
       boxes.length ? el("div", { class: "jr-rv-mgrid" }, boxes) : el("p", { class: "jr-dim", text: "Полів висновку не вибрано. Додай їх у «Налаштувати розбір»." }),
       el("div", { class: "jr-rv-foot" }, status));
   }

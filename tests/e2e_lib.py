@@ -56,7 +56,7 @@ class Env:
         pg.add_init_script("window.__csp = []; document.addEventListener('securitypolicyviolation', e => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI));")
         if boot:
             pg.goto(self.url)
-            pg.wait_for_selector("#jr-side:not([hidden]), .jr-gate", timeout=10000)
+            pg.wait_for_selector("#jr-side:not([hidden]), .jr-gate", state="attached", timeout=10000)
             pg.evaluate(HELPERS)
         return pg
 
@@ -91,6 +91,33 @@ def expect_ok(pg, method, path, body=None, msg=None):
     r = call(pg, method, path, body)
     ok("ok" in r, f"{msg or method + ' ' + path}: {r.get('error')}")
     return r.get("ok")
+
+
+def menu(pg, item, name="jr-menu"):
+    """Пункт меню «…» угорі екрана: name = jr-menu (журнал) або bt-menu (бектести)."""
+    if pg.locator(f"#{name}").is_hidden():
+        pg.click(f"#{name}-btn")
+    pg.click(item)
+
+
+def go_field(pg, key):
+    """У формі запису відкрити крок, на якому стоїть поле, і блок «Ще поля», якщо воно там."""
+    n = pg.evaluate("""(k) => { const f = document.getElementById('jr-f-' + k), d = f.closest('details'); if (d) d.open = true; return f.closest('.jr-step').dataset.step; }""", key)
+    if pg.locator(f"#jr-step-p{n}").is_hidden():
+        pg.click(f"#jr-step-{n}")
+
+
+def put(pg, key, value):
+    go_field(pg, key); pg.fill(f"#jr-f-{key}", value)
+
+
+def pick(pg, key, value):
+    """Поле-список: до 6 варіантів показуються кнопками, довші лишаються списком."""
+    go_field(pg, key)
+    if pg.locator(f"select#jr-f-{key}").count():
+        pg.select_option(f"#jr-f-{key}", value)
+    else:
+        pg.click(f'#jr-f-{key} [data-value="{value}"]')
 
 
 def expect_err(pg, status, method, path, body=None, msg=None):

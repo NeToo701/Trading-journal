@@ -261,7 +261,7 @@
         } });
         return el("div", { class: "jr-schema jr-cfg" },
           el("div", { class: "jr-dlg-head" }, el("h2", { id: "jr-dlg-title", text: `Налаштувати розбір: «${j.name}»` }),
-            el("button", { type: "button", class: "jr-x", "aria-label": "Закрити", text: "×", onclick: () => done(false) })),
+            JR.iconBtn("x", "Закрити", () => done(false), { class: "jr-ib jr-x" })),
           tabsNav, content, err,
           el("div", { class: "jr-actions" }, reset, el("span", { class: "jr-spacer" }), el("button", { type: "button", class: "jr-btn", text: "Скасувати", onclick: () => done(false) }), saveBtn));
       }, { cls: "is-wide" });

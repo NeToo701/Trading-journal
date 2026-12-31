@@ -70,38 +70,28 @@
       if (!tool) tool = TOOLS.find((t) => t.id === lsGet(TOOL_KEY)) || TOOLS[0];
       renderSide(); renderTool();
     } catch (e) {
-      main().replaceChildren(el("section", { class: "jr-gate" }, el("h1", { text: "Не вдалося відкрити калькулятори" }), el("p", { text: e.message || String(e) }),
+      main().replaceChildren(el("section", { class: "jr-gate" }, el("h2", { text: "Не вдалося відкрити калькулятори" }), el("p", { text: e.message || String(e) }),
         el("div", { class: "jr-actions" }, el("button", { type: "button", class: "jr-btn is-primary", text: "Спробувати ще раз", onclick: () => C.show() }))));
     }
   };
 
-  function renderSide() {
-    const blocks = JL.calcTools.GROUPS.map(([gid, label]) => el("section", { class: "jr-side-block", "aria-labelledby": `calc-g-${gid}` },
-      el("h2", { id: `calc-g-${gid}`, text: label }),
-      el("ul", { class: "jr-jlist" }, TOOLS.filter((t) => t.group === gid).map((t) => el("li", null,
-        el("button", { type: "button", class: "jr-jbtn", "data-tool": t.id, "aria-current": t === tool ? "true" : null, onclick: () => pickTool(t), title: t.hint },
-          el("span", { class: "jr-jname", text: t.title })))))));
-    side().replaceChildren(...blocks,
-      el("section", { class: "jr-side-block" },
-        el("button", { type: "button", class: "jr-btn is-quiet jr-add", id: "calc-assets-btn", text: "Активи й параметри", title: "Список активів, розмір контракту, пункту, лота", onclick: () => assetsDialog() }),
-        el("p", { class: "jr-note", text: "Активи спільні для всіх калькуляторів. Параметри (контракт, пункт, крок лота) беруться зі специфікації твого брокера: вони можуть відрізнятися, тому їх можна змінити." })));
-  }
+  const blocks = (inPage) => JL.calcTools.GROUPS.map(([gid, label]) => el("section", { class: "jr-side-block", "aria-labelledby": `calc-g-${gid}${inPage ? "-p" : ""}` },
+    el(inPage ? "h3" : "h2", { id: `calc-g-${gid}${inPage ? "-p" : ""}`, text: label }),
+    el("ul", { class: inPage ? "cc-tools" : "jr-jlist" }, TOOLS.filter((t) => t.group === gid && !(inPage && t === tool)).map((t) => el("li", null,
+      el("button", { type: "button", class: inPage ? "jr-choice" : "jr-jbtn", [inPage ? "data-go" : "data-tool"]: t.id, "aria-current": t === tool ? "true" : null, onclick: () => pickTool(t), title: t.hint },
+        inPage ? t.title : el("span", { class: "jr-jname", text: t.title })))))));
+  function renderSide() { side().replaceChildren(...blocks(false)); }
 
   function pickTool(t) {
     tool = t; lsSet(TOOL_KEY, t.id);
-    document.body.classList.remove("jr-side-open");
-    renderSide(); renderTool();
+    JR.side(false);
+    renderSide(); JR.swap(renderTool);
+    main().scrollTop = 0; if (JR.narrow()) window.scrollTo(0, 0);
   }
-  function toggleSide() {
-    const open = document.body.classList.toggle("jr-side-open");
-    const b = $("#calc-side-toggle"); if (b) b.setAttribute("aria-expanded", String(open));
-  }
-  const renderTool = () => tool.render();
-  const head = (title, sub) => el("header", { class: "jr-head" },
-    el("div", { class: "jr-title" }, el("h1", { id: "calc-h1", text: title }), el("p", { class: "jr-dim", text: sub })),
-    el("div", { class: "jr-head-actions" },
-      el("button", { type: "button", class: "jr-btn jr-only-narrow", id: "calc-side-toggle", "aria-expanded": String(document.body.classList.contains("jr-side-open")), "aria-controls": "calc-side", text: "Калькулятори", onclick: toggleSide }),
-      el("button", { type: "button", class: "jr-btn", id: "calc-assets-btn2", text: "Активи", title: "Список активів і їхні параметри", onclick: () => assetsDialog() })));
+  /** Вміст розділу: верх, форма з результатом і (на телефоні, де меню сховане) список інших калькуляторів. */
+  const renderTool = () => { tool.render(); main().append(el("nav", { class: "cc-more jr-only-narrow", "aria-label": "Інші калькулятори" }, el("h2", { text: "Інші калькулятори" }), blocks(true))); };
+  const head = (title, sub) => JR.head({ title, id: "calc-h1", sub, toggle: { id: "calc-side-toggle", controls: "calc-side", label: "Калькулятори й меню" },
+    actions: [el("button", { type: "button", class: "jr-btn is-quiet", id: "calc-assets-btn", text: "Активи", title: "Список активів: розмір контракту, пункту, лота", onclick: () => assetsDialog() })] });
 
   // ---------------------------------------------------------------- дрібні елементи форми
   function seg(name, legend, options, value, onChange) {
@@ -124,7 +114,7 @@
   function assetSummary(a) {
     const bits = [`1 лот = ${n(a.contract_size, 8)}`, `пункт ${n(a.pip_size, 8)}`, `лот від ${n(a.min_lot, 8)} до ${n(a.max_lot, 8)}, крок ${n(a.lot_step, 8)}`, `ціна в ${a.quote_ccy}`];
     if (a.commission) bits.push(`комісія ${n(a.commission)} за лот`);
-    return bits.join(" · ");
+    return bits.join(", ");
   }
   /** Блок «Актив»: список, кнопки «Параметри» і «+ Новий», підсумок параметрів. onChange викликається після зміни активу або його параметрів. */
   C.assetField = function (onChange) {
@@ -175,10 +165,10 @@
     const fTp = field("cc-tp", "Тейк-профіт", tpIn, { segEl: tpSeg });
     const fLev = field("cc-lev", "Кредитне плече (необов'язково)", lev, { hint: "Потрібне лише щоб показати маржу. Достатньо числа: 100 це 1:100." });
     const fRate = field("cc-rate", "Курс", rate, { hint: "" });
-    const result = el("section", { class: "jr-card cc-result", id: "cc-result", "aria-live": "polite", "aria-label": "Результат" });
+    const result = el("section", { class: "cc-result", id: "cc-result", "aria-live": "polite", "aria-label": "Результат" });
     const copyText = { v: "" };
 
-    const form = el("section", { class: "jr-card cc-form", "aria-label": "Дані угоди" },
+    const form = el("section", { class: "cc-form", "aria-label": "Дані угоди" },
       asset.node,
       el("div", { class: "jr-field" }, el("span", { class: "jr-lbl", id: "cc-dir-l", text: "Напрямок" }), dirSeg),
       el("div", { class: "cc-row" }, fDep, fAcc), fRisk,
@@ -191,7 +181,7 @@
     const inputOf = { deposit: dep, risk: riskIn, entry, stop: stopIn, tp: tpIn, leverage: lev, rate };
     function recalc() {
       const a = curAsset();
-      if (!a) { result.replaceChildren(el("p", { class: "jr-dim", id: "cc-empty", text: "Немає активу для розрахунку. Додай свій або покажи сховані в «Активи»." })); return; }
+      if (!a) { result.replaceChildren(el("p", { class: "jr-empty", id: "cc-empty", text: "Немає активу для розрахунку. Додай свій або покажи сховані в «Активи»." })); return; }
       const needRate = !JL.calc.sameCcy(a.quote_ccy, S.acc_ccy.trim().toUpperCase() || "USD");
       fRate.hidden = !needRate;
       if (needRate) {
@@ -215,15 +205,13 @@
 
   const LABELS = { deposit: "депозит", risk: "ризик", stop: "стоп", entry: "ціну входу", tp: "тейк-профіт", rate: "курс валюти" };
 
-  function kpi(label, value, hint, sign, id) {
-    return el("div", { class: "jr-kpi", id }, el("span", { class: "jr-kpi-l", text: label }), el("span", { class: "jr-kpi-v" + (sign ? " " + sign : ""), text: value }), hint ? el("span", { class: "jr-kpi-h", text: hint }) : null);
-  }
+  const kpi = JR.kpi;
+  const waiting = (label, text) => el("div", { class: "cc-big is-wait", id: "cc-big" }, el("span", { class: "cc-big-l", text: label }), el("p", { id: "cc-wait", text }));
 
   function paintResult(box, r, a, copyText) {
     if (!r.ok) {
       const has = Object.keys(r.errors).length;
-      box.replaceChildren(el("h3", { text: "Розмір позиції" }), el("p", { class: "jr-dim", id: "cc-wait" },
-        has ? "Виправ позначені поля, і лот порахується." : `Заповни: ${r.missing.map((f) => LABELS[f] || f).join(", ")}. Лот порахується автоматично.`));
+      box.replaceChildren(waiting("Розмір позиції", has ? "Виправ позначені поля, і лот порахується." : `Заповни: ${r.missing.map((f) => LABELS[f] || f).join(", ")}.`));
       return;
     }
     const x = r.result, dec = JL.calc.stepDecimals(a.lot_step), acc = x.acc_ccy;
@@ -243,8 +231,8 @@
       el("div", { class: "cc-big", id: "cc-big" },
         el("span", { class: "cc-big-l", text: "Розмір позиції" }),
         el("span", { class: "cc-big-v", id: "cc-lots", text: x.lots ? `${lotText} лота` : "—" }),
-        el("span", { class: "cc-big-h", text: x.lots ? `${n(x.units, 6)} одиниць · ризик ${n2(x.risk_money)} ${acc}` : "з таким ризиком і стопом відкрити позицію не вийде" }),
-        x.lots ? el("button", { type: "button", class: "jr-btn is-quiet cc-copy", id: "cc-copy", text: "Копіювати", title: `Скопіювати ${copyText.v}`, onclick: async () => {
+        el("span", { class: "cc-big-h", text: x.lots ? `${n(x.units, 6)} одиниць, ризик ${n2(x.risk_money)} ${acc}` : "з таким ризиком і стопом відкрити позицію не вийде" }),
+        x.lots ? el("button", { type: "button", class: "jr-btn cc-copy", id: "cc-copy", text: "Копіювати", title: `Скопіювати ${copyText.v}`, onclick: async () => {
           try { await navigator.clipboard.writeText(copyText.v); JR.toast(`Скопійовано: ${copyText.v}`); } catch (e) { JR.toast("Не вдалося скопіювати. Виділи число вручну.", "error"); }
         } }) : null),
       r.warnings.length ? el("ul", { class: "cc-warn", id: "cc-warn", role: "status" }, r.warnings.map((w) => el("li", { text: w }))) : null,
@@ -297,7 +285,7 @@
     if (!res.ok) {
       const labels = spec.fields.reduce((m, f) => { m[f.key] = typeof f.label === "function" ? f.label(v, ctx) : f.label; return m; }, {});
       const has = Object.keys(res.errors).length;
-      box.replaceChildren(el("h3", { text: "Результат" }), el("p", { class: "jr-dim", id: "cc-wait" },
+      box.replaceChildren(waiting("Результат",
         has ? "Виправ позначені поля, і результат порахується." : `Заповни: ${res.missing.map((k) => lowerFirst((labels[k] || k).replace(/\s*\(необов'язково\)/, "").replace(/, %$/, ""))).join("; ")}.`));
       return;
     }
@@ -306,7 +294,7 @@
     box.replaceChildren(
       view.big ? el("div", { class: "cc-big", id: "cc-big" }, el("span", { class: "cc-big-l", id: "cc-big-l", text: view.big.label }), el("span", { class: "cc-big-v", id: "cc-bigv", text: view.big.value }),
         view.big.hint ? el("span", { class: "cc-big-h", id: "cc-big-h", text: view.big.hint }) : null,
-        copyText.v ? el("button", { type: "button", class: "jr-btn is-quiet cc-copy", id: "cc-copy", text: "Копіювати", onclick: async () => {
+        copyText.v ? el("button", { type: "button", class: "jr-btn cc-copy", id: "cc-copy", text: "Копіювати", onclick: async () => {
           try { await navigator.clipboard.writeText(copyText.v); JR.toast(`Скопійовано: ${copyText.v}`); } catch (e) { JR.toast("Не вдалося скопіювати. Виділи число вручну.", "error"); }
         } }) : null) : null,
       view.warnings && view.warnings.length ? el("ul", { class: "cc-warn", id: "cc-warn", role: "status" }, view.warnings.map((w) => el("li", { text: w }))) : null,
@@ -317,7 +305,7 @@
 
   function renderGeneric(spec) {
     const vals = valsOf(spec), nodes = new Map();
-    const result = el("section", { class: "jr-card cc-result", id: "cc-result", "aria-live": "polite", "aria-label": "Результат" });
+    const result = el("section", { class: "cc-result", id: "cc-result", "aria-live": "polite", "aria-label": "Результат" });
     const copyText = { v: "" };
     const readAll = (ctx) => { const v = {}; for (const f of spec.fields) if (f.kind !== "asset") v[f.key] = f.pref ? PREF[f.pref].get(ctx) : vals[f.key]; return v; };
     const labelOf = (f, v, ctx) => (typeof f.label === "function" ? f.label(v, ctx) : f.label);
@@ -373,7 +361,7 @@
     if (btFill) fillFromBacktest(spec, vals, nodes, btFill, update);
 
     main().replaceChildren(head(spec.title, spec.intro),
-      el("div", { class: "cc-grid" }, el("section", { class: "jr-card cc-form", "aria-label": "Дані" }, btFill, el("div", { class: "cc-fgrid" }, items), actions.length ? el("div", { class: "jr-actions" }, actions) : null), result));
+      el("div", { class: "cc-grid" }, el("section", { class: "cc-form", "aria-label": "Дані" }, btFill, el("div", { class: "cc-fgrid" }, items), actions.length ? el("div", { class: "jr-actions" }, actions) : null), result));
     update();
   }
 
@@ -434,7 +422,7 @@
         } catch (e) { JR.showError(err, e); }
       } },
         el("div", { class: "jr-dlg-head" }, el("h2", { id: "jr-dlg-title", text: isNew ? "Новий актив" : `Параметри ${asset.symbol}` }),
-          el("button", { type: "button", class: "jr-x", "aria-label": "Закрити", text: "×", onclick: () => done(null) })),
+          JR.iconBtn("x", "Закрити", () => done(null), { class: "jr-ib jr-x" })),
         el("p", { class: "jr-note", text: "Параметри беруться зі специфікації контракту у твого брокера. У різних брокерів вони можуть відрізнятися, тому їх можна змінити під свій рахунок." }),
         el("div", { class: "jr-grid" }, preset, symbol, name, el("div", { class: "jr-field" }, el("label", { for: "cc-a-kind", text: "Тип" }), kind), contract, pip, quote, digits, minLot, step, maxLot, comm),
         err,
@@ -479,7 +467,7 @@
       paint().catch((e) => JR.toast(e.message, "error"));
       return el("div", { class: "jr-entry-form" },
         el("div", { class: "jr-dlg-head" }, el("h2", { id: "jr-dlg-title", text: "Активи й параметри" }),
-          el("button", { type: "button", class: "jr-x", "aria-label": "Закрити", text: "×", onclick: () => done(null) })),
+          JR.iconBtn("x", "Закрити", () => done(null), { class: "jr-ib jr-x" })),
         el("p", { class: "jr-note", text: "Один список активів для всіх калькуляторів. Стандартні (EURUSD, GBPUSD, XAUUSD) можна змінити під свого брокера, скинути до вбудованих значень або сховати. Власні активи можна видалити." }),
         list,
         el("div", { class: "jr-actions" },

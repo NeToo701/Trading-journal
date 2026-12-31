@@ -11,7 +11,7 @@
       let changed = false;
       await JR.modal((done, dlg) => {
         const root = el("div", { class: "jr-import" });
-        const head = (t) => el("div", { class: "jr-dlg-head" }, el("h2", { id: "jr-dlg-title", text: t }), el("button", { type: "button", class: "jr-x", "aria-label": "Закрити", text: "×", onclick: () => done(changed) }));
+        const head = (t) => el("div", { class: "jr-dlg-head" }, el("h2", { id: "jr-dlg-title", text: t }), JR.iconBtn("x", "Закрити", () => done(changed), { class: "jr-ib jr-x" }));
         const show = (...nodes) => root.replaceChildren(...nodes.filter(Boolean));
 
         // ---- крок 1: файл

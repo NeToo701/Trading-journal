@@ -104,7 +104,7 @@
         });
         return el("div", { class: "jr-schema" },
           el("div", { class: "jr-dlg-head" }, el("h2", { id: "jr-dlg-title", text: `Поля журналу «${j.name}»` }),
-            el("button", { type: "button", class: "jr-x", "aria-label": "Закрити", text: "×", onclick: () => done(false) })),
+            JR.iconBtn("x", "Закрити", () => done(false), { class: "jr-ib jr-x" })),
           el("p", { class: "jr-note", text: "Вбудовані поля можна сховати й перейменувати, але не видалити. Власні поля можна додавати, міняти місцями й видаляти. Тип поля після створення змінити не можна." }),
           list,
           el("div", { class: "jr-schema-add" },

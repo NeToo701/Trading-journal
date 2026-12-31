@@ -38,9 +38,9 @@ def open_cal(env, body, status=200, width=1280, height=900, hash_="#calendar", c
         pg.route("**/data/news.json*", lambda r: r.fulfill(status=status, content_type="application/json", body=body if isinstance(body, str) else json.dumps(body)))
     pg.goto(env.url + hash_)
     if hash_ == "#calendar":
-        pg.wait_for_selector("#cal-list .ev, #cal-status:not([hidden]), #cal-list .empty", timeout=10000)
+        pg.wait_for_selector("#cal-list .ev, #cal-status:not([hidden]), #cal-list .jr-empty", timeout=10000)
     else:
-        pg.wait_for_selector("#jr-side:not([hidden]), .jr-gate", timeout=10000)
+        pg.wait_for_selector("#jr-side:not([hidden]), .jr-gate", state="attached", timeout=10000)
     return pg
 
 
@@ -130,13 +130,13 @@ def t_stale_missing_corrupt(env):
     pg.context.close()
 
     pg = open_cal(env, "", status=404)
-    ok("Даних календаря ще немає" in pg.inner_text("#cal-status") and "README" in pg.inner_text("#cal-status"), "файлу немає: підказка про налаштування")
+    ok("Даних календаря ще немає" in pg.inner_text("#cal-list") and "README" in pg.inner_text("#cal-list") and pg.is_hidden("#cal-status"), "файлу немає: одна підказка про налаштування")
     eq(rows(pg), 0, "вигаданих подій немає")
     ok("Подій ще немає" in pg.inner_text("#cal-list"), "показано порожній стан")
     pg.context.close()
 
     pg = open_cal(env, feed(events=[]))
-    ok("Даних календаря ще немає" in pg.inner_text("#cal-status"), "порожній файл = немає даних")
+    ok("Даних календаря ще немає" in pg.inner_text("#cal-list"), "порожній файл = немає даних")
     pg.context.close()
 
     pg = open_cal(env, "{це не json")
@@ -162,7 +162,7 @@ def t_stale_missing_corrupt(env):
 
 def t_tabs(env):
     pg = open_cal(env, feed(), hash_="")
-    pg.wait_for_selector("#jr-side:not([hidden]), .jr-gate", timeout=10000)
+    pg.wait_for_selector("#jr-side:not([hidden]), .jr-gate", state="attached", timeout=10000)
     eq(pg.get_attribute("#tab-journal", "aria-current"), "page", "за замовчуванням журнал")
     ok(pg.is_hidden("#calendar-view"), "календар сховано")
     pg.click("#tab-calendar")
@@ -227,7 +227,11 @@ def t_mobile(env):
     ok(over <= 0, f"немає горизонтальної прокрутки на 375px (надлишок {over})")
     ok(pg.is_visible("#cal-list .ev"), "події видно")
     shot(pg, "calendar-mobile.png")
-    pg.click("#tab-journal"); pg.wait_for_selector("#jr-side:not([hidden])")
+    ok(pg.is_hidden("#cal-side"), "фільтри на телефоні сховані за кнопкою")
+    pg.click("#cal-flt-btn"); ok(pg.is_visible("#cal-side") and pg.get_attribute("#cal-flt-btn", "aria-expanded") == "true", "кнопка «Фільтри» їх показує"); pg.click("#cal-flt-btn")
+    pg.click('.mb [data-tab="journal"]'); pg.wait_for_selector("#jr-side:not([hidden])", state="attached")
+    pg.click("#cal-side-toggle") if pg.is_visible("#cal-side-toggle") else pg.click("#jr-side-toggle"); pg.wait_for_timeout(400)
+    ok(pg.is_visible("#next-chip"), "найближча новина видна в меню"); pg.keyboard.press("Escape"); pg.wait_for_timeout(400)
     over = pg.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
     ok(over <= 0, f"журнал на 375px з вкладками без прокрутки вбік (надлишок {over})")
     shot(pg, "journal-mobile.png")

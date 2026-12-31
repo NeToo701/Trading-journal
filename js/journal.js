@@ -18,7 +18,7 @@
     const radios = document.querySelectorAll('input[name="theme"]');
     const sync = () => radios.forEach((r) => { r.checked = r.value === window.AppTheme.mode(); });
     sync();
-    radios.forEach((r) => r.addEventListener("change", () => { if (r.checked) window.AppTheme.set(r.value); }));
+    radios.forEach((r) => r.addEventListener("change", () => { if (r.checked) JR.swap(() => window.AppTheme.set(r.value)); }));
     document.addEventListener("themechange", sync);
   }
 
@@ -93,61 +93,43 @@
   }
 
   // ---------------------------------------------------------------- бічна панель
-  /* Згортання панелі журналів на комп'ютері. Вибір зберігається в браузері (localStorage) і діє після перезавантаження сторінки чи застосунку.
-     На вузьких екранах панель і так ховається за кнопкою «Журнали», тому там згортання не діє (див. media-запит у journal.css). */
+  /* Згортання бічного меню на комп'ютері: лишаються тільки іконки розділів. Вибір зберігається в браузері (localStorage) і діє після
+     перезавантаження сторінки чи застосунку. На телефоні меню й так висувається кнопкою, тому там згортання не діє (див. media-запит у style.css). */
   const sideCollapsed = () => lsGet(SIDE_KEY) === "1";
   function applySideCollapsed() {
-    const on = sideCollapsed();
-    $("#jr-shell").classList.toggle("is-side-collapsed", on);
-    const b = $("#jr-side-collapse");
-    if (b) {
-      b.setAttribute("aria-expanded", String(!on));
-      b.setAttribute("aria-label", on ? "Розгорнути панель журналів" : "Згорнути панель журналів");
-      b.title = on ? "Розгорнути панель журналів" : "Згорнути панель журналів";
-      b.textContent = on ? "»" : "«";
-    }
+    const on = sideCollapsed(), b = $("#jr-side-collapse"), t = on ? "Розгорнути меню" : "Згорнути меню";
+    document.body.classList.toggle("is-rail-collapsed", on);
+    b.setAttribute("aria-expanded", String(!on)); b.setAttribute("aria-label", t); b.title = t; b.textContent = on ? "»" : "«";
   }
   function toggleSideCollapsed() { lsSet(SIDE_KEY, sideCollapsed() ? "0" : "1"); applySideCollapsed(); }
-
-  function toggleSide() {
-    const open = document.body.classList.toggle("jr-side-open");
-    const b = $("#jr-side-toggle"); if (b) b.setAttribute("aria-expanded", String(open));
-  }
 
   function renderSide() {
     const m = state.meta;
     const blocks = m.markets.map((mk) => {
       const items = state.journals.filter((j) => j.market === mk.id);
       return el("section", { class: "jr-side-block", "aria-labelledby": "jr-m-" + mk.id },
-        el("h2", { id: "jr-m-" + mk.id, text: mk.label }),
+        el("div", { class: "jr-side-h" }, el("h2", { id: "jr-m-" + mk.id, text: mk.label }),
+          JR.iconBtn("plus", `Новий журнал: ${mk.label.toLowerCase()}`, () => createJournal(mk.id), { class: "jr-ib jr-add", "data-market": mk.id })),
         items.length ? el("ul", { class: "jr-jlist" }, items.map((j) => el("li", null,
           el("button", { type: "button", class: "jr-jbtn", "data-id": String(j.id), "aria-current": j.id === state.current ? "true" : null, onclick: () => select(j.id) },
             el("span", { class: "jr-jname", text: j.name }), el("span", { class: "jr-jcount", text: String(j.entries || 0), title: "Записів", "aria-label": `${j.entries || 0} записів` })))))
-          : el("p", { class: "jr-dim jr-side-empty", text: "Журналів ще немає" }),
-        el("button", { type: "button", class: "jr-btn is-quiet jr-add", "data-market": mk.id, text: "+ Новий журнал", onclick: () => createJournal(mk.id) }));
+          : el("p", { class: "jr-dim jr-side-empty", text: "Журналів ще немає" }));
     });
     const lim = m.limits, used = lim.used_bytes || 0;
-    const pct = Math.min(100, Math.round((used / (lim.quota_mb * 1048576)) * 100));
-    const meter = el("div", { class: "jr-quota" },
-      el("span", { class: "jr-dim", text: `Файли: ${JR.fmt.bytes(used)} з ${lim.quota_mb} МБ` }),
-      el("progress", { max: "100", value: String(pct), "aria-label": "Зайняте місце для файлів" }));
-    const syncLine = el("p", { class: "jr-dim jr-sync-line", id: "jr-sync-line", role: "status", text: JR.account.statusText() });
-    const top = el("div", { class: "jr-side-top" },
-      el("span", { class: "jr-side-title", text: "Журнали" }),
-      el("button", { type: "button", class: "jr-side-collapse", id: "jr-side-collapse", "aria-controls": "jr-side", onclick: toggleSideCollapsed }));
-    side().replaceChildren(top, ...blocks, meter, backupHint(), syncLine,
+    side().replaceChildren(...blocks, backupHint(),
+      el("p", { class: "jr-quota", text: `Файли: ${JR.fmt.bytes(used)} з ${lim.quota_mb >= 1024 ? `${JR.fmt.num(lim.quota_mb / 1024, 1)} ГБ` : `${lim.quota_mb} МБ`}` }),
       ...(isIOS() && !isStandalone() ? [el("p", { class: "jr-note jr-ios-hint", text: "Щоб встановити на iPhone: натисни «Поділитися» і «На початковий екран»." })] : []));
-    applySideCollapsed();
   }
 
   function renderEmpty() {
     $("#jr-shell").classList.remove("is-solo");
-    document.body.classList.add("jr-side-open");
-    main().replaceChildren(el("section", { class: "jr-gate" },
-      el("h1", { text: "Створи свій перший журнал" }),
-      el("p", { text: "Журнал це папка зі своїми записами й статистикою, наприклад «Журнал 2026» або «Мій журнал». Окремо для крипти й форексу; поля можна налаштувати під себе." }),
-      el("div", { class: "jr-actions" }, state.meta.markets.map((mk, i) =>
-        el("button", { type: "button", class: "jr-btn " + (i === 0 ? "is-primary" : ""), text: `Журнал для: ${mk.label.toLowerCase()}`, onclick: () => createJournal(mk.id) })))));
+    JR.entries.close();
+    main().replaceChildren(JR.head({ title: "Журнал", id: "jr-h0", toggle: { id: "jr-side-toggle", controls: "jr-side", label: "Журнали й меню" } }),
+      el("section", { class: "jr-gate" },
+        el("h2", { text: "Створи свій перший журнал" }),
+        el("p", { text: "Журнал це папка зі своїми записами й статистикою, наприклад «Журнал 2026» або «Мій журнал». Окремо для крипти й форексу; поля можна налаштувати під себе." }),
+        el("div", { class: "jr-actions" }, state.meta.markets.map((mk, i) =>
+          el("button", { type: "button", class: "jr-btn " + (i === 0 ? "is-primary" : ""), text: `Журнал для: ${mk.label.toLowerCase()}`, onclick: () => createJournal(mk.id) })))));
   }
 
   async function createJournal(market) {
@@ -166,7 +148,7 @@
   // ---------------------------------------------------------------- вибраний журнал
   async function select(id) {
     state.current = id; lsSet(LAST_KEY, String(id));
-    document.body.classList.remove("jr-side-open");
+    JR.side(false); JR.entries.close();
     JR.entries.resetFilters(); JR.stats.reset(); JR.review.reset();
     const j = JR.currentJournal();
     if (!j) { renderSide(); renderEmpty(); return; }
@@ -180,30 +162,28 @@
     $("#jr-shell").classList.remove("is-solo");
     const tabs = el("div", { class: "jr-tabs", role: "tablist", "aria-label": "Розділи журналу" },
       TABS.map(([id, t], i) =>
-        el("button", { type: "button", role: "tab", id: "jr-tab-" + id, class: "jr-tab", "aria-selected": String(tab === id), "aria-controls": "jr-panel", tabindex: tab === id ? "0" : "-1", text: t, onclick: () => setTab(id),
+        el("button", { type: "button", role: "tab", id: "jr-tab-" + id, class: "jr-tab", "aria-selected": String(tab === id), "aria-controls": "jr-panel", tabindex: tab === id ? "0" : "-1", text: t, onclick: () => { if (tab !== id) JR.swap(() => setTab(id)); },
           onkeydown: (ev) => { if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") { ev.preventDefault(); setTab(TABS[(i + (ev.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length][0], true); } } })));
     main().replaceChildren(
-      el("header", { class: "jr-head" },
-        el("div", { class: "jr-title" },
-          el("h1", { id: "jr-h1", text: j.name }),
-          el("p", { class: "jr-dim" }, el("span", { class: "jr-badge", text: JR.marketLabel(j.market) }), ` валюта ${j.currency}, записів ${j.entries || 0}`)),
-        el("div", { class: "jr-head-actions" },
-          el("button", { type: "button", class: "jr-btn jr-only-narrow", id: "jr-side-toggle", "aria-expanded": String(document.body.classList.contains("jr-side-open")), "aria-controls": "jr-side", text: "Журнали", onclick: toggleSide }),
-          el("button", { type: "button", class: "jr-btn", id: "jr-fields", text: "Поля", title: "Додати, сховати або змінити поля", onclick: editFields }),
-          el("button", { type: "button", class: "jr-btn", id: "jr-rename", text: "Назва й валюта", onclick: editJournal }),
-          el("button", { type: "button", class: "jr-btn", id: "jr-import", text: "Імпорт", title: "Перенести угоди з Notion чи іншої таблиці", onclick: () => JR.importer.open() }),
-          el("button", { type: "button", class: "jr-btn", id: "jr-export", text: "Експорт CSV", title: "Усі записи в таблицю для Excel", onclick: exportCsv }),
-          el("button", { type: "button", class: "jr-btn is-danger-quiet", id: "jr-delete", text: "Видалити журнал", onclick: deleteJournal }))),
+      JR.head({ title: j.name, id: "jr-h1", toggle: { id: "jr-side-toggle", controls: "jr-side", label: "Журнали й меню" },
+        actions: [el("button", { type: "button", class: "jr-btn is-primary jr-not-narrow", id: "jr-new", onclick: () => JR.entries.edit(null) }, JR.icon("plus"), "Новий запис")],
+        menu: [
+          JR.menuItem("Поля журналу", editFields, { id: "jr-fields", title: "Додати, сховати або змінити поля" }),
+          JR.menuItem("Назва й валюта", editJournal, { id: "jr-rename" }),
+          JR.menuItem("Імпорт", () => JR.importer.open(), { id: "jr-import", title: "Перенести угоди з Notion чи іншої таблиці" }),
+          JR.menuItem("Експорт CSV", exportCsv, { id: "jr-export", title: "Усі записи в таблицю для Excel" }),
+          JR.menuItem("Видалити журнал…", deleteJournal, { id: "jr-delete", class: "jr-mi is-bad" })] }),
       tabs,
       el("div", { class: "jr-panel", id: "jr-panel", role: "tabpanel", "aria-labelledby": "jr-tab-" + tab }));
     paintTab();
   }
 
   function setTab(id, focus) {
-    tab = id; lsSet(TAB_KEY, id);
+    tab = id; lsSet(TAB_KEY, id); JR.entries.close();
     document.querySelectorAll(".jr-tab").forEach((t) => { const on = t.id === "jr-tab-" + id; t.setAttribute("aria-selected", String(on)); t.tabIndex = on ? 0 : -1; if (on && focus) t.focus(); });
     $("#jr-panel").setAttribute("aria-labelledby", "jr-tab-" + id);
     paintTab();
+    main().scrollTop = 0; if (JR.narrow()) window.scrollTo(0, 0);
   }
   function paintTab() {
     const p = $("#jr-panel");
@@ -260,8 +240,6 @@
     try {
       await Promise.all([JR.loadJournals(), JR.loadMeta()]);
       renderSide();
-      const j = JR.currentJournal(), p = $(".jr-title .jr-dim");
-      if (j && p) p.replaceChildren(el("span", { class: "jr-badge", text: JR.marketLabel(j.market) }), ` валюта ${j.currency}, записів ${j.entries || 0}`);
     } catch (e) { /* не критично */ }
   };
 
@@ -286,6 +264,19 @@
     renderSide(); renderJournal();
   }
   JR.bus.addEventListener("remote-data", onRemote);
+
+  /** «+» у нижньому меню телефона: новий запис журналу або нова угода бектесту, залежно від відкритого розділу. */
+  async function quickAdd() {
+    if (document.body.dataset.view === "backtest") { JR.backtest.add(); return; }
+    if (document.body.dataset.view !== "journal") location.hash = "#journal";
+    if (!JR.currentJournal()) { JR.toast("Спершу створи журнал."); return; }
+    JR.entries.edit(null);
+  }
+  $("#mb-add").addEventListener("click", quickAdd);
+  $("#side-veil").addEventListener("click", () => JR.side(false));
+  $("#jr-side-collapse").addEventListener("click", toggleSideCollapsed);
+  JR.menu($("#set-btn"), $("#set-menu"));
+  $("#rail-foot").addEventListener("click", (ev) => { if (ev.target.closest("a, #acc-btn")) JR.side(false); });
 
   // Просимо браузер не стирати дані: після першої зміни (деякі браузери питають дозволу)
   let persistAsked = false;

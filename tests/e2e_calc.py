@@ -228,7 +228,7 @@ def t_ui_assets(env):
     pg.wait_for_selector(".jr-error:not([hidden])"); ok("уже є" in pg.inner_text(".jr-error"), "дубль символу відхилено")
     pg.click("dialog[open] .jr-x"); pg.wait_for_selector("dialog[open]", state="detached")
     # вікно «Активи»: приховати, показати, змінити, видалити
-    pg.click("#calc-assets-btn2"); pg.wait_for_selector("#cc-atable")
+    pg.click("#calc-assets-btn"); pg.wait_for_selector("#cc-atable")
     eq(pg.locator("#cc-atable tbody tr").count(), 4, "у вікні всі активи")
     pg.click("#cc-atable tr[data-symbol=GBPUSD] [data-act=hide]"); pg.wait_for_selector("#cc-atable tr[data-symbol=GBPUSD].cc-hidden")
     ok("Показати" in pg.inner_text("#cc-atable tr[data-symbol=GBPUSD]"), "кнопка змінилась на «Показати»")

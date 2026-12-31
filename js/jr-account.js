@@ -30,18 +30,13 @@
     const c = cloud(), u = c && c.user();
     btn.replaceChildren();
     btn.classList.toggle("is-in", !!u);
-    if (u) {
-      btn.append(el("span", { class: "acc-avatar", "aria-hidden": "true", text: (u.email || "?").charAt(0).toUpperCase() }), el("span", { class: "acc-name", text: u.email }));
-      btn.title = A.statusText();
-      btn.setAttribute("aria-label", `Акаунт і дані: ${u.email}. ${A.statusText()}`);
-    } else {
-      btn.append(el("span", { class: "acc-name", text: c && c.configured() && c.known && !c.known() ? "Акаунт" : "Увійти" }));
-      btn.title = "Вхід, реєстрація та резервні копії"; btn.setAttribute("aria-label", "Увійти: вхід, реєстрація та резервні копії");
-    }
-    const line = document.getElementById("jr-sync-line");
-    if (line) line.textContent = A.statusText();
+    document.body.classList.toggle("is-sync-bad", !!u && JL.sync.status().state === "error");       // на телефоні акаунт у меню, тому про збій нагадує крапка на ☰
+    const st = A.statusText(), waiting = c && c.configured() && c.known && !c.known();
+    btn.append(u ? el("span", { class: "acc-avatar", "aria-hidden": "true", text: (u.email || "?").charAt(0).toUpperCase() }) : JR.icon("user"),
+      el("span", { class: "acc-lines" }, el("span", { class: "acc-name", text: u ? u.email : waiting ? "Акаунт" : "Увійти" }), el("small", { id: "jr-sync-line", text: u ? st : waiting ? "" : "Дані лише тут" })));
+    btn.title = u ? st : "Вхід, реєстрація та резервні копії";
+    btn.setAttribute("aria-label", u ? `Акаунт і дані: ${u.email}. ${st}` : "Увійти: вхід, реєстрація та резервні копії");
   };
-
   // ---------------------------------------------------------------- вікно
   function ensure() {
     if (dlg) return;
@@ -264,7 +259,8 @@
       location.reload();
     } });
     return el("section", { class: "acc-sub acc-danger", "aria-label": "Цей пристрій" },
-      el("h3", { text: "Цей пристрій" }), state, el("div", { class: "acc-row" }, prot), wipe);
+      el("h3", { text: "Цей пристрій" }), state, el("div", { class: "acc-row" }, prot), wipe,
+      el("p", { class: "acc-note", text: "Журнал це особистий записник. Дані лежать у твоєму браузері й, якщо ввімкнено хмару, у твоєму акаунті Firebase. Це не фінансова порада й не торговий сигнал." }));
   }
 
   // ---------------------------------------------------------------- допоміжне

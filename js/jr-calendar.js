@@ -78,17 +78,14 @@
     $("#jr-shell").hidden = view !== "journal";
     $("#bt-shell").hidden = view !== "backtest";
     $("#calc-shell").hidden = view !== "calc";
-    // Висувна панель на телефоні не переходить між журналом, бектестами й калькуляторами. Лише порожній журнал показує її відкритою (див. renderEmpty).
-    const own = (v) => v === "backtest" || v === "calc";
-    if (changed && (own(view) || own(prev))) document.body.classList.toggle("jr-side-open", view === "journal" && !window.JR.state.journals.length);
-    for (const [id, v] of [["#tab-journal", "journal"], ["#tab-calendar", "calendar"], ["#tab-backtest", "backtest"], ["#tab-calc", "calc"]]) {
-      const a = $(id);
-      if (v === view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
-    }
+    if (changed) { window.JR.side(false); if (window.JR.entries) window.JR.entries.close(); }
+    for (const a of document.querySelectorAll("[data-tab]")) { if (a.dataset.tab === view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
+    const add = $("#mb-add");
+    if (add) add.setAttribute("aria-label", view === "backtest" ? "Нова угода бектесту" : "Новий запис");
     if (view === "calendar") renderAll();
     if (view === "backtest" && window.JR.backtest) window.JR.backtest.show();
     if (view === "calc" && window.JR.calc) window.JR.calc.show();
-    if (changed) window.scrollTo(0, 0);
+    if (changed) { window.scrollTo(0, 0); for (const m of document.querySelectorAll(".jr-main, .cal")) m.scrollTop = 0; }
   }
 
   // ---------------------------------------------------------------- фільтри й нагадування
@@ -239,22 +236,22 @@
     }
     const src = SOURCE_LABEL[data.source] || data.source;
     const upd = data.fetched_at ? new Intl.DateTimeFormat("uk-UA", { hour: "2-digit", minute: "2-digit", hour12: false, ...tzOpt() }).format(Date.parse(data.fetched_at)) : "";
-    meta.textContent = `Джерело: ${src}.` + (upd ? ` Оновлено о ${upd}${cal.tz === "utc" ? " UTC" : ""}.` : "");
+    meta.textContent = !data.events.length ? "" : `Джерело: ${src}.` + (upd ? ` Оновлено о ${upd}${cal.tz === "utc" ? " UTC" : ""}.` : "");
     if (data.error && !data.events.length) statusBox("error", `Календар недоступний: ${data.error} Спробуємо ще раз за кілька хвилин.`);
     else if (data.stale) statusBox("info", `Не вдалося оновити календар (${data.error}). Показано останні відомі дані.`);
-    else if (hint) statusBox("info", hint);
+    else if (hint && data.events.length) statusBox("info", hint);
     else statusBox(null, "");
 
     const evs = visibleEvents();
     if (!data.events.length) {
-      root.append(el("div", { class: "panel empty" },
-        el("h2", { text: "Подій ще немає" }),
-        el("p", { text: "Календар заповниться після першого оновлення даних. Це робить GitHub Actions раз на ~30 хвилин (README, розділ «Календар новин»)." })));
+      root.append(el("div", { class: "jr-empty" },
+        el("h3", { text: "Подій ще немає" }),
+        el("p", { text: hint || "Календар заповниться після першого оновлення даних. Це робить GitHub Actions раз на ~30 хвилин (README, розділ «Календар новин»)." })));
       return;
     }
     if (!evs.length) {
-      root.append(el("div", { class: "panel empty" },
-        el("h2", { text: "За цими фільтрами подій немає" }),
+      root.append(el("div", { class: "jr-empty" },
+        el("h3", { text: "За цими фільтрами подій немає" }),
         el("p", { text: "Спробуй додати середній вплив, інші валюти або довший період." })));
       return;
     }
@@ -373,6 +370,9 @@
 
   function init() {
     buildFilters();
+    $("#cal-side-toggle").addEventListener("click", () => window.JR.side());
+    const fb = $("#cal-flt-btn");
+    fb.addEventListener("click", () => fb.setAttribute("aria-expanded", String($("#calendar-view").classList.toggle("is-flt"))));
     window.addEventListener("hashchange", route);
     route();
     load();
